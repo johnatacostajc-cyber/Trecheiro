@@ -1,18 +1,11 @@
-# Vistoria Trecho (Android APK)
+# Vistoria Trecho v2 (Android APK com Parser Real de PDF + 3 Telas)
 
-Aplicativo Android nativo (`Kotlin` + `WebView` + `PdfRenderer` + `TextToSpeech` + GPS nativo) para abrir qualquer PDF de NCs antes de sair pro trecho e usar no celular **100% offline**, sem o bloqueio de GPS que o Chrome impõe a arquivos `file://`.
+Agora o aplicativo **NÃO apenas exibe páginas do PDF**: ele usa **PDFBox-Android (`com.tom-roush:pdfbox-android`)** para ler o texto estruturado e extrair as **fotos embutidas reais** de cada NC 100% offline no celular, montando exatamente as 3 telas do seu HTML:
+1. **Direção** — Rodovia, nome do trecho, **KM em destaque**, badge de sentido, foto ampliável com status (**Reparada / Não Reparada / Obs / Parcial**), código, datas `Const | Lim`, descrição e botões **Anterior / Próx. Pend. / Próxima**.
+2. **Mapa KMZ** — Mapa offline em grade escura com zoom/arraste, marcadores numerados coloridos por status, cartão inferior flutuante com miniatura e botão **Abrir**, e importação opcional de arquivo **.kmz / .kml** real.
+3. **Trajeto (N)** — Lista agrupada por segmentos (`SP 322 OESTE`, `SP 322 LESTE`, etc.), filtros (**Todas / Pendentes / Reparadas / Não Reparadas**), miniatura da foto, código e status.
 
-## O que o app faz
-- **Carrega qualquer PDF direto do celular** (botão **PDF** ou via *"Abrir com → Vistoria Trecho"*).
-- **Renderiza as páginas offline** usando o `PdfRenderer` nativo do Android e salva o último PDF localmente (pode fechar e reabrir o app na rodovia sem perder nada).
-- **GPS e alerta de voz nativos** (com permissão real de localização do Android e `FLAG_KEEP_SCREEN_ON` para a tela não apagar dirigindo).
-- **Marcação rápida** (*Reparada*, *Não Reparada*, *Obs / Parcial*), campos de *Rodovia*, *KM*, *Sentido*, anotação e gravação automática da coordenada GPS na NC.
-- **Lista filtrável + Relatório compartilhável** direto para o WhatsApp ou e-mail.
-
-## Como gerar o arquivo `.apk` em 2 minutos (sem instalar Android Studio)
-1. Crie um repositório novo no seu GitHub (pode ser privado), por exemplo `vistoria-trecho-apk`.
-2. Suba todos os arquivos deste `.zip` (incluindo a pasta `.github/workflows/build-apk.yml`).
-3. No GitHub, abra a aba **Actions**.
-4. O workflow **Compilar APK Vistoria Trecho** vai rodar automaticamente (ou clique em **Run workflow**).
-5. Quando terminar (cerca de 2–3 minutos), clique no resultado e baixe **VistoriaTrecho-APK** (`app-debug.apk`).
-6. Mande o `.apk` para o celular e instale.
+## Como compilar o `.apk`
+1. Suba o conteúdo deste `.zip` para o seu repositório no GitHub (incluindo `.github/workflows/build-apk.yml`).
+2. Abra a aba **Actions** → aguarde o workflow **Compilar APK Vistoria Trecho** finalizar.
+3. Baixe o arquivo **VistoriaTrecho-APK** (`app-debug.apk`) e instale no celular.
