@@ -8,7 +8,7 @@ android {
     compileSdk = 34
 
     defaultConfig {
-        applicationId = "com.johnata.vistoriatrecho"
+        applicationId = "com.johnata.vistoriatrecho.v2"
         minSdk = 24
         targetSdk = 34
         versionCode = 2
