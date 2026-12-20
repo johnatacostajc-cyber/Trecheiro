@@ -20,7 +20,7 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-            <!-- Permite abrir PDF diretamente pelo menu 'Abrir com' do celular -->
+            <!-- Abrir PDF diretamente pelo menu 'Abrir com' do celular -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
