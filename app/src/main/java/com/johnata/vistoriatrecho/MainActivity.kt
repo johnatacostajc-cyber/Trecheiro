@@ -201,7 +201,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                         Bitmap.Config.ARGB_8888
                     )
                     bitmap.eraseColor(Color.WHITE)
-                    page.render(bitmap, null, null, PdfRenderer.RENDER_MODE_FOR_DISPLAY)
+                    page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
                     page.close()
 
                     val pageFile = File(outDir, "page_${i}.jpg")
