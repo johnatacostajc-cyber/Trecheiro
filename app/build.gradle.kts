@@ -4,11 +4,11 @@ plugins {
 }
 
 android {
-    namespace = "com.johnata.trecheiro"
+    namespace = "com.johnata.vistoriatrecho"
     compileSdk = 34
 
     defaultConfig {
-        applicationId = "com.johnata.trecheiro"
+        applicationId = "com.johnata.vistoriatrecho"
         minSdk = 24
         targetSdk = 34
         versionCode = 1
