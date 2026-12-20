@@ -136,7 +136,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         }
     }
 
-    private fun getDataDir(): File {
+    private fun pastaDados(): File {
         val dir = File(filesDir, "last_vistoria")
         if (!dir.exists()) dir.mkdirs()
         return dir
@@ -169,7 +169,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                 val meta = NcPdfParser.parsePdf(
                     context = this,
                     pdfFile = tempPdf,
-                    outDir = getDataDir(),
+                    outDir = pastaDados(),
                     docTitle = docName,
                     onProgress = { done, total ->
                         runOnUiThread {
@@ -199,7 +199,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                     KmzParser.parseToJson(input, isKmz)
                 } ?: throw IllegalStateException("Não foi possível ler o arquivo KMZ/KML.")
 
-                File(getDataDir(), "kmz.json").writeText(json.toString())
+                File(pastaDados(), "kmz.json").writeText(json.toString())
                 runOnUiThread {
                     webView.evaluateJavascript("window.onKmzLoaded(${JSONObject.quote(json.toString())});", null)
                 }
@@ -228,20 +228,20 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
 
         @JavascriptInterface
         fun getSavedMeta(): String {
-            val f = File(getDataDir(), "meta.json")
+            val f = File(pastaDados(), "meta.json")
             return if (f.exists()) f.readText() else ""
         }
 
         @JavascriptInterface
         fun getSavedKmz(): String {
-            val f = File(getDataDir(), "kmz.json")
+            val f = File(pastaDados(), "kmz.json")
             return if (f.exists()) f.readText() else ""
         }
 
         @JavascriptInterface
         fun getPhotoDataUrl(fileName: String): String {
             if (fileName.isBlank()) return ""
-            val f = File(getDataDir(), fileName)
+            val f = File(pastaDados(), fileName)
             if (!f.exists()) return ""
             val b64 = Base64.encodeToString(f.readBytes(), Base64.NO_WRAP)
             return "data:image/jpeg;base64,$b64"
