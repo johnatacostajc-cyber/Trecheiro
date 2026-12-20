@@ -1,0 +1,740 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=3.0, user-scalable=yes" />
+<title>Vistoria Trecho (Offline)</title>
+<style>
+  :root {
+    --bg: #0f172a;
+    --surface: #1e293b;
+    --surface-2: #334155;
+    --text: #f8fafc;
+    --muted: #94a3b8;
+    --ok: #16a34a;
+    --bad: #dc2626;
+    --warn: #d97706;
+    --accent: #38bdf8;
+    --border: #334155;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    padding-bottom: 72px;
+  }
+  header {
+    position: sticky;
+    top: 0;
+    z-index: 20;
+    background: #0b1120;
+    border-bottom: 1px solid var(--border);
+    padding: 10px 12px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .brand { font-weight: 700; font-size: 15px; display: flex; align-items: center; gap: 6px; }
+  .pill {
+    font-size: 11px;
+    padding: 3px 8px;
+    border-radius: 999px;
+    background: var(--surface-2);
+    color: var(--text);
+    white-space: nowrap;
+  }
+  .pill.on { background: #14532d; color: #86efac; }
+  .top-actions { display: flex; gap: 6px; }
+  button {
+    border: none;
+    border-radius: 10px;
+    padding: 10px 12px;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+    background: var(--surface-2);
+    color: var(--text);
+  }
+  button.primary { background: var(--accent); color: #082f49; }
+  button.small { padding: 6px 10px; font-size: 12px; }
+  main { padding: 12px; max-width: 720px; margin: 0 auto; }
+
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 12px;
+    margin-bottom: 12px;
+  }
+  .empty {
+    text-align: center;
+    padding: 40px 18px;
+  }
+  .empty h2 { margin: 0 0 8px; font-size: 20px; }
+  .empty p { color: var(--muted); font-size: 14px; line-height: 1.5; margin-bottom: 20px; }
+
+  .viewer-wrap {
+    position: relative;
+    background: #ffffff;
+    border-radius: 10px;
+    overflow: hidden;
+    min-height: 240px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .viewer-wrap img {
+    width: 100%;
+    height: auto;
+    display: block;
+    cursor: zoom-in;
+  }
+  .page-badge {
+    position: absolute;
+    top: 8px;
+    left: 8px;
+    background: rgba(15, 23, 42, 0.85);
+    color: #fff;
+    padding: 4px 10px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 700;
+  }
+  .status-badge {
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    padding: 4px 10px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 700;
+    background: rgba(15, 23, 42, 0.85);
+  }
+  .status-badge.reparada { background: var(--ok); }
+  .status-badge.nao_reparada { background: var(--bad); }
+  .status-badge.obs { background: var(--warn); color: #111; }
+
+  .nav-row {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    margin-top: 10px;
+  }
+  .status-row {
+    display: grid;
+    grid-template-columns: 1fr 1fr 1fr;
+    gap: 8px;
+    margin-top: 10px;
+  }
+  .status-btn { padding: 12px 6px; font-size: 13px; border: 2px solid transparent; }
+  .status-btn.reparada.active { background: var(--ok); border-color: #86efac; }
+  .status-btn.nao_reparada.active { background: var(--bad); border-color: #fca5a5; }
+  .status-btn.obs.active { background: var(--warn); color: #111; border-color: #fde68a; }
+
+  .fields {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    margin-top: 10px;
+  }
+  label { display: block; font-size: 11px; color: var(--muted); margin-bottom: 3px; }
+  input, textarea, select {
+    width: 100%;
+    padding: 9px 10px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: #0f172a;
+    color: var(--text);
+    font-size: 14px;
+  }
+  textarea { resize: vertical; min-height: 58px; }
+
+  .gps-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 12px;
+    color: var(--muted);
+  }
+  .gps-bar strong { color: var(--text); }
+
+  .list-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 12px;
+    border-radius: 10px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    margin-bottom: 8px;
+    cursor: pointer;
+  }
+  .list-item small { color: var(--muted); display: block; margin-top: 2px; }
+  .tag {
+    font-size: 11px;
+    font-weight: 700;
+    padding: 4px 8px;
+    border-radius: 999px;
+    background: var(--surface-2);
+    white-space: nowrap;
+  }
+  .tag.reparada { background: var(--ok); }
+  .tag.nao_reparada { background: var(--bad); }
+  .tag.obs { background: var(--warn); color: #111; }
+
+  .tabs {
+    position: fixed;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    height: 60px;
+    background: #0b1120;
+    border-top: 1px solid var(--border);
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    z-index: 25;
+  }
+  .tab {
+    background: transparent;
+    border-radius: 0;
+    color: var(--muted);
+    font-size: 13px;
+    font-weight: 600;
+  }
+  .tab.active { color: var(--accent); border-top: 2px solid var(--accent); }
+
+  .filters { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 8px; }
+  .filter-chip { font-size: 12px; padding: 6px 10px; border-radius: 999px; white-space: nowrap; }
+  .filter-chip.active { background: var(--accent); color: #082f49; }
+
+  .progress-bar {
+    height: 8px;
+    background: #0f172a;
+    border-radius: 999px;
+    overflow: hidden;
+    margin: 8px 0 4px;
+  }
+  .progress-fill { height: 100%; background: var(--ok); width: 0%; transition: width 0.2s; }
+
+  .modal {
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.96);
+    z-index: 50;
+    display: none;
+    flex-direction: column;
+    padding: 10px;
+  }
+  .modal.open { display: flex; }
+  .modal img {
+    width: 100%;
+    height: auto;
+    max-height: 88vh;
+    object-fit: contain;
+    margin: auto;
+  }
+  .hidden { display: none !important; }
+  .loading {
+    background: var(--surface);
+    border: 1px solid var(--accent);
+    border-radius: 12px;
+    padding: 14px;
+    margin-bottom: 12px;
+    text-align: center;
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="brand">
+    <span>Vistoria Trecho</span>
+    <span id="gpsPill" class="pill">GPS off</span>
+  </div>
+  <div class="top-actions">
+    <button class="small" id="btnGps" onclick="toggleGps()">GPS</button>
+    <button class="small" id="btnVoice" onclick="toggleVoice()">Voz: ON</button>
+    <button class="small primary" onclick="triggerPdfPicker()">PDF</button>
+  </div>
+</header>
+
+<main>
+  <div id="loadingBox" class="loading hidden">
+    <div id="loadingText">Processando PDF...</div>
+    <div class="progress-bar"><div id="loadingFill" class="progress-fill" style="background: var(--accent);"></div></div>
+  </div>
+
+  <!-- ABA DIREÇÃO -->
+  <section id="tabDirecao">
+    <div id="emptyState" class="card empty">
+      <h2>Pronto para sair pro trecho</h2>
+      <p>Toque no botão abaixo e escolha o PDF de NCs do dia. O aplicativo renderiza tudo localmente no celular, funciona 100% offline e já libera o GPS e os alertas de voz nativamente.</p>
+      <button class="primary" style="width:100%; padding:14px; font-size:16px;" onclick="triggerPdfPicker()">Selecionar PDF de NCs</button>
+    </div>
+
+    <div id="viewerCard" class="card hidden">
+      <div class="gps-bar" style="margin-bottom:8px;">
+        <span id="docTitle" style="max-width:65%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;"></span>
+        <span id="gpsReadout">GPS desligado</span>
+      </div>
+
+      <div class="viewer-wrap">
+        <span class="page-badge" id="pageBadge">1 / 1</span>
+        <span class="status-badge" id="statusBadge">Pendente</span>
+        <img id="pageImg" alt="Página do PDF" onclick="openZoom()" />
+      </div>
+
+      <div class="nav-row">
+        <button onclick="prevPage()">← Anterior</button>
+        <button class="primary" onclick="nextPage()">Próxima →</button>
+      </div>
+
+      <div class="status-row">
+        <button class="status-btn reparada" id="btnRep" onclick="setStatus('reparada')">Reparada</button>
+        <button class="status-btn nao_reparada" id="btnNaoRep" onclick="setStatus('nao_reparada')">Não Reparada</button>
+        <button class="status-btn obs" id="btnObs" onclick="setStatus('obs')">Obs / Parcial</button>
+      </div>
+
+      <div class="fields">
+        <div>
+          <label for="fRodovia">Rodovia</label>
+          <input id="fRodovia" placeholder="Ex.: SP-322" oninput="saveField('rodovia', this.value)" />
+        </div>
+        <div>
+          <label for="fKm">KM</label>
+          <input id="fKm" placeholder="Ex.: 326+400" oninput="saveField('km', this.value)" />
+        </div>
+        <div>
+          <label for="fSentido">Sentido</label>
+          <select id="fSentido" onchange="saveField('sentido', this.value)">
+            <option value="">Selecionar</option>
+            <option value="Leste">Leste</option>
+            <option value="Oeste">Oeste</option>
+            <option value="Norte">Norte</option>
+            <option value="Sul">Sul</option>
+          </select>
+        </div>
+        <div style="display:flex; align-items:flex-end;">
+          <button class="small" style="width:100%; height:38px;" onclick="pinCurrentGps()">Salvar GPS aqui</button>
+        </div>
+      </div>
+
+      <div style="margin-top:8px;">
+        <label for="fNota">Observação / Retorno</label>
+        <textarea id="fNota" placeholder="Anotações rápidas da NC..." oninput="saveField('nota', this.value)"></textarea>
+      </div>
+      <div id="pinnedGpsText" style="font-size:11px; color:var(--muted); margin-top:6px;"></div>
+    </div>
+  </section>
+
+  <!-- ABA LISTA -->
+  <section id="tabLista" class="hidden">
+    <div class="card">
+      <div style="display:flex; justify-content:space-between; font-size:13px;">
+        <strong>Progresso da vistoria</strong>
+        <span id="progressCount">0 / 0</span>
+      </div>
+      <div class="progress-bar"><div id="progressFill" class="progress-fill"></div></div>
+    </div>
+
+    <div class="filters">
+      <button class="filter-chip active" onclick="setFilter('todas', this)">Todas</button>
+      <button class="filter-chip" onclick="setFilter('pendente', this)">Pendentes</button>
+      <button class="filter-chip" onclick="setFilter('reparada', this)">Reparadas</button>
+      <button class="filter-chip" onclick="setFilter('nao_reparada', this)">Não Reparadas</button>
+      <button class="filter-chip" onclick="setFilter('obs', this)">Obs</button>
+    </div>
+
+    <div id="listContainer"></div>
+  </section>
+
+  <!-- ABA RELATÓRIO -->
+  <section id="tabRelatorio" class="hidden">
+    <div class="card">
+      <h3 style="margin:0 0 8px;">Resumo da Vistoria</h3>
+      <p id="reportStats" style="font-size:14px; color:var(--muted); margin:0 0 12px;"></p>
+      <button class="primary" style="width:100%; margin-bottom:8px;" onclick="shareReport()">Compartilhar Relatório (WhatsApp / E-mail)</button>
+      <button style="width:100%; margin-bottom:8px;" onclick="triggerPdfPicker()">Trocar PDF de NCs</button>
+      <button style="width:100%; background:#450a0a; color:#fecaca;" onclick="clearStatuses()">Limpar marcações deste PDF</button>
+    </div>
+    <div class="card">
+      <label>Prévia do texto</label>
+      <textarea id="reportPreview" readonly style="min-height:220px; font-size:12px;"></textarea>
+    </div>
+  </section>
+</main>
+
+<div id="zoomModal" class="modal" onclick="closeZoom()">
+  <button class="small" style="align-self:flex-end; margin-bottom:8px;">Fechar</button>
+  <img id="zoomImg" alt="Zoom" />
+</div>
+
+<nav class="tabs">
+  <button class="tab active" id="navDirecao" onclick="showTab('direcao')">Direção</button>
+  <button class="tab" id="navLista" onclick="showTab('lista')">Lista</button>
+  <button class="tab" id="navRelatorio" onclick="showTab('relatorio')">Relatório</button>
+</nav>
+
+<script>
+  const hasAndroid = typeof window.AndroidApp !== "undefined";
+  let pdfName = "";
+  let totalPages = 0;
+  let currentIndex = 0;
+  let currentFilter = "todas";
+  let voiceEnabled = true;
+  let gpsWatchId = null;
+  let lastCoords = null;
+  const pageCache = {};
+
+  function storageKey() {
+    return "vistoria_data_" + (pdfName || "default");
+  }
+
+  function loadRecords() {
+    try {
+      return JSON.parse(localStorage.getItem(storageKey()) || "{}");
+    } catch {
+      return {};
+    }
+  }
+
+  function saveRecords(obj) {
+    localStorage.setItem(storageKey(), JSON.stringify(obj));
+  }
+
+  function getRecord(idx) {
+    const all = loadRecords();
+    return all[idx] || { status: "", rodovia: "", km: "", sentido: "", nota: "", lat: null, lon: null };
+  }
+
+  function updateRecord(idx, patch) {
+    const all = loadRecords();
+    all[idx] = Object.assign({ status: "", rodovia: "", km: "", sentido: "", nota: "", lat: null, lon: null }, all[idx] || {}, patch);
+    saveRecords(all);
+  }
+
+  function triggerPdfPicker() {
+    if (hasAndroid) {
+      window.AndroidApp.openPdfPicker();
+    } else {
+      alert("Este seletor nativo funciona dentro do aplicativo Android instalado (APK).");
+    }
+  }
+
+  window.onPdfStart = function(name) {
+    document.getElementById("loadingBox").classList.remove("hidden");
+    document.getElementById("loadingText").textContent = "Renderizando: " + name + "...";
+    document.getElementById("loadingFill").style.width = "0%";
+    Object.keys(pageCache).forEach(k => delete pageCache[k]);
+  };
+
+  window.onPdfProgress = function(done, total) {
+    const pct = total > 0 ? Math.round((done / total) * 100) : 0;
+    document.getElementById("loadingText").textContent = "Preparando página " + done + " de " + total + " (" + pct + "%)";
+    document.getElementById("loadingFill").style.width = pct + "%";
+  };
+
+  window.onPdfDone = function(name, total) {
+    document.getElementById("loadingBox").classList.add("hidden");
+    pdfName = name;
+    totalPages = total;
+    currentIndex = 0;
+    renderAll();
+    speak("PDF carregado com " + total + " páginas.");
+  };
+
+  window.onPdfError = function(msg) {
+    document.getElementById("loadingBox").classList.add("hidden");
+    alert("Erro ao abrir PDF: " + msg);
+  };
+
+  function getPageImage(idx) {
+    if (!hasAndroid) return "";
+    if (!pageCache[idx]) {
+      pageCache[idx] = window.AndroidApp.getPageDataUrl(idx);
+    }
+    return pageCache[idx];
+  }
+
+  function statusLabel(s) {
+    if (s === "reparada") return "Reparada";
+    if (s === "nao_reparada") return "Não Reparada";
+    if (s === "obs") return "Obs / Parcial";
+    return "Pendente";
+  }
+
+  function renderViewer() {
+    const empty = document.getElementById("emptyState");
+    const card = document.getElementById("viewerCard");
+    if (totalPages <= 0) {
+      empty.classList.remove("hidden");
+      card.classList.add("hidden");
+      return;
+    }
+    empty.classList.add("hidden");
+    card.classList.remove("hidden");
+
+    document.getElementById("docTitle").textContent = pdfName;
+    document.getElementById("pageBadge").textContent = (currentIndex + 1) + " / " + totalPages;
+    const imgUrl = getPageImage(currentIndex);
+    document.getElementById("pageImg").src = imgUrl;
+
+    const rec = getRecord(currentIndex);
+    const badge = document.getElementById("statusBadge");
+    badge.textContent = statusLabel(rec.status);
+    badge.className = "status-badge " + (rec.status || "");
+
+    document.getElementById("btnRep").classList.toggle("active", rec.status === "reparada");
+    document.getElementById("btnNaoRep").classList.toggle("active", rec.status === "nao_reparada");
+    document.getElementById("btnObs").classList.toggle("active", rec.status === "obs");
+
+    document.getElementById("fRodovia").value = rec.rodovia || "";
+    document.getElementById("fKm").value = rec.km || "";
+    document.getElementById("fSentido").value = rec.sentido || "";
+    document.getElementById("fNota").value = rec.nota || "";
+
+    const pinnedEl = document.getElementById("pinnedGpsText");
+    if (rec.lat !== null && rec.lon !== null) {
+      pinnedEl.textContent = "Coordenada salva nesta NC: " + rec.lat.toFixed(6) + ", " + rec.lon.toFixed(6);
+    } else {
+      pinnedEl.textContent = "";
+    }
+  }
+
+  function renderList() {
+    const all = loadRecords();
+    let doneCount = 0;
+    for (let i = 0; i < totalPages; i++) {
+      if (all[i] && all[i].status) doneCount++;
+    }
+    document.getElementById("progressCount").textContent = doneCount + " / " + totalPages;
+    const pct = totalPages > 0 ? Math.round((doneCount / totalPages) * 100) : 0;
+    document.getElementById("progressFill").style.width = pct + "%";
+
+    const container = document.getElementById("listContainer");
+    container.innerHTML = "";
+    for (let i = 0; i < totalPages; i++) {
+      const rec = getRecord(i);
+      const st = rec.status || "pendente";
+      if (currentFilter !== "todas" && st !== currentFilter) continue;
+
+      const div = document.createElement("div");
+      div.className = "list-item";
+      div.onclick = () => {
+        currentIndex = i;
+        showTab("direcao");
+        renderViewer();
+      };
+      const meta = [rec.rodovia, rec.km ? "km " + rec.km : "", rec.sentido].filter(Boolean).join(" • ") || "Toque para abrir e editar";
+      div.innerHTML =
+        "<div><strong>Página " + (i + 1) + "</strong><small>" + meta + "</small></div>" +
+        "<span class='tag " + (rec.status || "") + "'>" + statusLabel(rec.status) + "</span>";
+      container.appendChild(div);
+    }
+  }
+
+  function buildReportText() {
+    const all = loadRecords();
+    let rep = 0, nao = 0, obs = 0, pend = 0;
+    const lines = ["Relatório Vistoria Trecho", "Arquivo: " + (pdfName || "N/A"), ""];
+
+    for (let i = 0; i < totalPages; i++) {
+      const r = all[i] || {};
+      if (r.status === "reparada") rep++;
+      else if (r.status === "nao_reparada") nao++;
+      else if (r.status === "obs") obs++;
+      else pend++;
+
+      const loc = [r.rodovia, r.km ? "km " + r.km : "", r.sentido].filter(Boolean).join(" ");
+      const gps = (r.lat !== null && r.lat !== undefined) ? " | GPS: " + r.lat.toFixed(5) + "," + r.lon.toFixed(5) : "";
+      const nota = r.nota ? " | Obs: " + r.nota : "";
+      lines.push("Pág. " + (i + 1) + " [" + statusLabel(r.status) + "]" + (loc ? " - " + loc : "") + gps + nota);
+    }
+
+    lines.splice(2, 0, "Reparadas: " + rep + " | Não Reparadas: " + nao + " | Obs: " + obs + " | Pendentes: " + pend);
+    return { text: lines.join("\n"), rep, nao, obs, pend };
+  }
+
+  function renderReport() {
+    const info = buildReportText();
+    document.getElementById("reportStats").textContent =
+      "Reparadas: " + info.rep + " • Não Reparadas: " + info.nao + " • Obs: " + info.obs + " • Pendentes: " + info.pend;
+    document.getElementById("reportPreview").value = info.text;
+  }
+
+  function renderAll() {
+    renderViewer();
+    renderList();
+    renderReport();
+  }
+
+  function prevPage() {
+    if (currentIndex > 0) {
+      currentIndex--;
+      renderViewer();
+      speak("Página " + (currentIndex + 1));
+    }
+  }
+
+  function nextPage() {
+    if (currentIndex < totalPages - 1) {
+      currentIndex++;
+      renderViewer();
+      speak("Página " + (currentIndex + 1));
+    }
+  }
+
+  function setStatus(st) {
+    const patch = { status: st };
+    if (lastCoords) {
+      patch.lat = lastCoords.latitude;
+      patch.lon = lastCoords.longitude;
+    }
+    updateRecord(currentIndex, patch);
+    renderAll();
+    speak("Marcado como " + statusLabel(st));
+  }
+
+  function saveField(key, val) {
+    const patch = {};
+    patch[key] = val;
+    updateRecord(currentIndex, patch);
+    renderList();
+    renderReport();
+  }
+
+  function pinCurrentGps() {
+    if (!lastCoords) {
+      alert("Ative o GPS primeiro no topo da tela.");
+      return;
+    }
+    updateRecord(currentIndex, { lat: lastCoords.latitude, lon: lastCoords.longitude });
+    renderViewer();
+    renderReport();
+    speak("Coordenada salva.");
+  }
+
+  function setFilter(f, btn) {
+    currentFilter = f;
+    document.querySelectorAll(".filter-chip").forEach(el => el.classList.remove("active"));
+    btn.classList.add("active");
+    renderList();
+  }
+
+  function showTab(tab) {
+    document.getElementById("tabDirecao").classList.toggle("hidden", tab !== "direcao");
+    document.getElementById("tabLista").classList.toggle("hidden", tab !== "lista");
+    document.getElementById("tabRelatorio").classList.toggle("hidden", tab !== "relatorio");
+
+    document.getElementById("navDirecao").classList.toggle("active", tab === "direcao");
+    document.getElementById("navLista").classList.toggle("active", tab === "lista");
+    document.getElementById("navRelatorio").classList.toggle("active", tab === "relatorio");
+
+    if (tab === "lista") renderList();
+    if (tab === "relatorio") renderReport();
+  }
+
+  function openZoom() {
+    const src = document.getElementById("pageImg").src;
+    if (!src) return;
+    document.getElementById("zoomImg").src = src;
+    document.getElementById("zoomModal").classList.add("open");
+  }
+
+  function closeZoom() {
+    document.getElementById("zoomModal").classList.remove("open");
+  }
+
+  function speak(msg) {
+    if (!voiceEnabled) return;
+    if (hasAndroid) {
+      window.AndroidApp.speak(msg);
+    } else if ("speechSynthesis" in window) {
+      const u = new SpeechSynthesisUtterance(msg);
+      u.lang = "pt-BR";
+      speechSynthesis.speak(u);
+    }
+  }
+
+  function toggleVoice() {
+    voiceEnabled = !voiceEnabled;
+    document.getElementById("btnVoice").textContent = voiceEnabled ? "Voz: ON" : "Voz: OFF";
+  }
+
+  function toggleGps() {
+    const pill = document.getElementById("gpsPill");
+    const readout = document.getElementById("gpsReadout");
+    if (gpsWatchId !== null) {
+      navigator.geolocation.clearWatch(gpsWatchId);
+      gpsWatchId = null;
+      pill.textContent = "GPS off";
+      pill.classList.remove("on");
+      readout.textContent = "GPS desligado";
+      return;
+    }
+
+    if (!navigator.geolocation) {
+      alert("GPS indisponível neste aparelho.");
+      return;
+    }
+
+    pill.textContent = "GPS...";
+    gpsWatchId = navigator.geolocation.watchPosition(
+      pos => {
+        lastCoords = pos.coords;
+        const speedKmh = pos.coords.speed ? Math.round(pos.coords.speed * 3.6) : 0;
+        pill.textContent = "GPS OK";
+        pill.classList.add("on");
+        readout.textContent = speedKmh + " km/h • ±" + Math.round(pos.coords.accuracy) + "m";
+      },
+      err => {
+        pill.textContent = "Erro GPS";
+        pill.classList.remove("on");
+        readout.textContent = "Sem sinal / permissão";
+      },
+      { enableHighAccuracy: true, maximumAge: 3000, timeout: 15000 }
+    );
+  }
+
+  function shareReport() {
+    const info = buildReportText();
+    if (hasAndroid) {
+      window.AndroidApp.shareText("Relatório Vistoria Trecho - " + pdfName, info.text);
+    } else {
+      navigator.clipboard?.writeText(info.text);
+      alert("Texto do relatório copiado.");
+    }
+  }
+
+  function clearStatuses() {
+    if (confirm("Apagar todas as marcações salvas para este PDF?")) {
+      localStorage.removeItem(storageKey());
+      renderAll();
+    }
+  }
+
+  // Carrega automaticamente o último PDF salvo ao reabrir o app no trecho
+  window.addEventListener("DOMContentLoaded", () => {
+    if (hasAndroid) {
+      const raw = window.AndroidApp.getSavedPdfMeta();
+      if (raw) {
+        try {
+          const meta = JSON.parse(raw);
+          if (meta.total > 0) {
+            pdfName = meta.name;
+            totalPages = meta.total;
+            renderAll();
+          }
+        } catch {}
+      }
+    }
+  });
+</script>
+</body>
+</html>
