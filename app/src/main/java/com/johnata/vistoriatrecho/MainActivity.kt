@@ -330,7 +330,6 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         }
 
         @JavascriptInterface
-        @JavascriptInterface
         fun openExcelPicker() {
             runOnUiThread { excelPickerLauncher.launch(arrayOf("*/*")) }
         }
