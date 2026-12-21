@@ -8,7 +8,7 @@ android {
     compileSdk = 34
 
     defaultConfig {
-        applicationId = "com.johnata.vistoriatrecho.v2"
+        applicationId = "com.johnata.vistoriatrecho"
         minSdk = 24
         targetSdk = 34
         versionCode = 2
@@ -48,4 +48,5 @@ dependencies {
     implementation("androidx.activity:activity-ktx:1.9.0")
     // Extração offline real de texto e fotos embutidas de PDFs no Android
     implementation("com.tom-roush:pdfbox-android:2.0.27.0")
+    implementation("org.apache.poi:poi:5.2.5")
 }
