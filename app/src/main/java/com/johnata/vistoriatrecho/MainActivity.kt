@@ -232,9 +232,11 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         ioExecutor.execute {
             try {
                 val arr = org.json.JSONArray()
+                var diag = ""
                 contentResolver.openInputStream(uri)?.use { input ->
                     val wb = org.apache.poi.hssf.usermodel.HSSFWorkbook(input)
-                    val sheet = wb.getSheetAt(0)
+                    diag = "abas=" + wb.numberOfSheets
+                    for (si in 0 until wb.numberOfSheets) { val sheet = wb.getSheetAt(si); diag += " aba"+si+" linhas="+sheet.lastRowNum
                     for (r in 0..sheet.lastRowNum) {
                         val row = sheet.getRow(r) ?: continue
                         fun cel(i: Int): String {
@@ -256,11 +258,12 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                         o.put("sentido", cel(8)); o.put("atividade", cel(14)); o.put("reparo", cel(16))
                         arr.put(o)
                     }
+                    }
                     wb.close()
                 }
                 File(pastaDados(), "abertas.json").writeText(arr.toString())
                 runOnUiThread {
-                    webView.evaluateJavascript("alert('" + arr.length() + " NCs em aberto carregadas. Abra o HTML da vistoria.')", null)
+                    webView.evaluateJavascript("alert('" + arr.length() + " NCs em aberto carregadas. " + diag + "')", null)
                 }
             } catch (e: Exception) {
                 runOnUiThread { webView.evaluateJavascript("alert('Erro ao ler Excel: " + (e.message ?: "") + "')", null) }
@@ -330,6 +333,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             runOnUiThread { htmlPickerLauncher.launch(arrayOf("text/html", "*/*")) }
         }
 
+        @JavascriptInterface
         @JavascriptInterface
         fun openExcelPicker() {
             runOnUiThread { excelPickerLauncher.launch(arrayOf("*/*")) }
