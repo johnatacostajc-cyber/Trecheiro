@@ -614,6 +614,7 @@
     <h2>Pronto para o trecho</h2>
     <p>Selecione o PDF de NCs do SISF/ARTESP. O app extrai automaticamente código, rodovia, km, sentido, datas, descrição e a foto real de cada NC — montando as três telas offline.</p>
     <button class="btn-primary" onclick="pickHtml()">Abrir HTML da vistoria (Gemini)</button>
+    <button class="menu-btn" style="margin-top:10px; text-align:center;" onclick="pickExcel()">Subir Excel de NCs em aberto (Lote 28)</button>
     <button class="menu-btn" style="margin-top:10px; text-align:center;" onclick="pickPdf()">Carregar PDF de NCs</button>
     <button class="menu-btn" style="margin-top:10px; text-align:center;" onclick="pickKmz()">Opcional: Carregar KMZ / KML</button>
   </div>
@@ -762,6 +763,7 @@
     return "Pendente";
   }
 
+  function pickExcel(){ if(hasAndroid) window.AndroidApp.openExcelPicker(); }
   function pickHtml(){ if(hasAndroid) window.AndroidApp.openHtmlPicker(); }
   function pickPdf() {
     if (hasAndroid) window.AndroidApp.openPdfPicker();
