@@ -235,7 +235,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                 contentResolver.openInputStream(uri)?.use { input ->
                     val wb = org.apache.poi.hssf.usermodel.HSSFWorkbook(input)
                     val sheet = wb.getSheetAt(0)
-                    for (r in 5..sheet.lastRowNum) {
+                    for (r in 0..sheet.lastRowNum) {
                         val row = sheet.getRow(r) ?: continue
                         fun cel(i: Int): String {
                             val c = row.getCell(i) ?: return ""
@@ -247,7 +247,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                                 else -> c.toString().trim()
                             }
                         }
-                        if (cel(0).isBlank()) continue
+                        if ((cel(0).toDoubleOrNull() ?: 0.0) < 100000) continue
                         val o = org.json.JSONObject()
                         o.put("codigo", cel(0)); o.put("rodovia", cel(2))
                         o.put("kmIni", (cel(4).toDoubleOrNull() ?: 0.0) + (cel(5).toDoubleOrNull() ?: 0.0) / 1000.0)
@@ -330,7 +330,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         }
 
         @JavascriptInterface
-    
+        @JavascriptInterface
         fun openExcelPicker() {
             runOnUiThread { excelPickerLauncher.launch(arrayOf("*/*")) }
         }
