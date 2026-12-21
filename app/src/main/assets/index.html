@@ -615,8 +615,6 @@
     <p>Selecione o PDF de NCs do SISF/ARTESP. O app extrai automaticamente código, rodovia, km, sentido, datas, descrição e a foto real de cada NC — montando as três telas offline.</p>
     <button class="btn-primary" onclick="pickHtml()">Abrir HTML da vistoria (Gemini)</button>
     <button class="menu-btn" style="margin-top:10px; text-align:center;" onclick="pickExcel()">Subir Excel de NCs em aberto (Lote 28)</button>
-    <button class="menu-btn" style="margin-top:10px; text-align:center;" onclick="pickPdf()">Carregar PDF de NCs</button>
-    <button class="menu-btn" style="margin-top:10px; text-align:center;" onclick="pickKmz()">Opcional: Carregar KMZ / KML</button>
   </div>
 
   <div id="direcaoContent" class="hidden">
@@ -705,8 +703,6 @@
 <div class="modal" id="menuModal" onclick="if(event.target===this) closeMenu()">
   <div class="modal-card">
     <h3>Opções da Vistoria</h3>
-    <button class="menu-btn" onclick="closeMenu(); pickPdf();">📄 Carregar novo PDF de NCs</button>
-    <button class="menu-btn" onclick="closeMenu(); pickKmz();">🗺️ Carregar KMZ / KML (opcional)</button>
     <button class="menu-btn" onclick="closeMenu(); gerarKmz();">⬇️ Gerar KMZ das NCs deste PDF</button>
     <button class="menu-btn" onclick="closeMenu(); shareReport();">📤 Compartilhar relatório (WhatsApp)</button>
     <button class="menu-btn" style="color:#fca5a5;" onclick="closeMenu(); clearStatuses();">🗑️ Limpar marcações deste PDF</button>
