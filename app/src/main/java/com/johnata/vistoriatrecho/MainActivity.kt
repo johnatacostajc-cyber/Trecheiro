@@ -65,6 +65,11 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             }
         }
 
+    private val excelPickerLauncher =
+        registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+            if (uri != null) processExcelUri(uri)
+        }
+
     private val kmzPickerLauncher =
         registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
             if (uri != null) {
@@ -223,6 +228,45 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         }
     }
 
+    private fun processExcelUri(uri: Uri) {
+        ioExecutor.execute {
+            try {
+                val arr = org.json.JSONArray()
+                contentResolver.openInputStream(uri)?.use { input ->
+                    val wb = org.apache.poi.hssf.usermodel.HSSFWorkbook(input)
+                    val sheet = wb.getSheetAt(0)
+                    for (r in 5..sheet.lastRowNum) {
+                        val row = sheet.getRow(r) ?: continue
+                        fun cel(i: Int): String {
+                            val c = row.getCell(i) ?: return ""
+                            return when (c.cellType) {
+                                org.apache.poi.ss.usermodel.CellType.NUMERIC -> {
+                                    val v = c.numericCellValue
+                                    if (v == v.toLong().toDouble()) v.toLong().toString() else v.toString()
+                                }
+                                else -> c.toString().trim()
+                            }
+                        }
+                        if (cel(0).isBlank()) continue
+                        val o = org.json.JSONObject()
+                        o.put("codigo", cel(0)); o.put("rodovia", cel(2))
+                        o.put("kmIni", (cel(4).toDoubleOrNull() ?: 0.0) + (cel(5).toDoubleOrNull() ?: 0.0) / 1000.0)
+                        o.put("kmFim", (cel(6).toDoubleOrNull() ?: 0.0) + (cel(7).toDoubleOrNull() ?: 0.0) / 1000.0)
+                        o.put("sentido", cel(8)); o.put("atividade", cel(14)); o.put("reparo", cel(16))
+                        arr.put(o)
+                    }
+                    wb.close()
+                }
+                File(pastaDados(), "abertas.json").writeText(arr.toString())
+                runOnUiThread {
+                    webView.evaluateJavascript("alert('" + arr.length() + " NCs em aberto carregadas. Abra o HTML da vistoria.')", null)
+                }
+            } catch (e: Exception) {
+                runOnUiThread { webView.evaluateJavascript("alert('Erro ao ler Excel: " + (e.message ?: "") + "')", null) }
+            }
+        }
+    }
+
     private fun carregarHtmlExterno(html: String) {
         val injecao = """
         <script>
@@ -253,7 +297,29 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         })();
         </script>
         """.trimIndent()
-        val finalHtml = if (html.contains("</body>", true)) html.replace(Regex("(?i)</body>"), injecao + "</body>") else html + injecao
+
+        val abertasJson = try { File(pastaDados(), "abertas.json").readText() } catch (_: Exception) { "[]" }
+        val barra = "<script>window.__abertas=" + abertasJson + ";" + """
+        (function(){
+          var bar=document.createElement('div');
+          bar.style.cssText='position:fixed;left:0;right:0;bottom:0;z-index:99999;background:#111827;color:#fff;font:14px sans-serif;padding:8px 12px;max-height:38vh;overflow:auto;border-top:2px solid #f59e0b';
+          bar.innerHTML='<b>NCs em aberto neste km</b> <span id=vtAbInfo></span><div id=vtAbLista></div>';
+          document.body.appendChild(bar);
+          function fmtKm(v){var k=Math.floor(v);var m=Math.round((v-k)*1000);return k+'+'+String(m).padStart(3,'0');}
+          function atualizar(){
+            var txt=document.body.innerText||'';
+            var m=txt.match(/(SPA\s*\d+\/\d+|SP\s*\d+)[^0-9]{0,40}?(\d{1,3})\s*\+\s*(\d{3})/i);
+            var lista=document.getElementById('vtAbLista'); var info=document.getElementById('vtAbInfo');
+            if(!m){info.textContent='(abra uma NC)';lista.innerHTML='';return;}
+            var rod=m[1].replace(/\s+/g,' ').toUpperCase(); var km=parseInt(m[2]) + parseInt(m[3])/1000;
+            var perto=(window.__abertas||[]).filter(function(n){return n.rodovia.toUpperCase()===rod && Math.abs(n.kmIni-km)<=0.5;});
+            info.textContent='— '+rod+' km '+fmtKm(km)+' ('+perto.length+')';
+            lista.innerHTML=perto.length?perto.map(function(n){return '• '+n.codigo+' km '+fmtKm(n.kmIni)+' '+n.sentido+' — '+n.atividade+' (reparo '+n.reparo+')';}).join('<br>'):'Nenhuma NC em aberto num raio de 500 m deste km.';
+          }
+          setInterval(atualizar,1500); atualizar();
+        })();
+        """ + "</" + "script>"
+        val finalHtml = if (html.contains("</body>", true)) html.replace(Regex("(?i)</body>"), injecao + barra + "</body>") else html + injecao + barra
         webView.loadDataWithBaseURL("file:///android_asset/", finalHtml, "text/html", "UTF-8", null)
     }
 
@@ -261,6 +327,12 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         @JavascriptInterface
         fun openHtmlPicker() {
             runOnUiThread { htmlPickerLauncher.launch(arrayOf("text/html", "*/*")) }
+        }
+
+        @JavascriptInterface
+        @JavascriptInterface
+        fun openExcelPicker() {
+            runOnUiThread { excelPickerLauncher.launch(arrayOf("*/*")) }
         }
 
         @JavascriptInterface
