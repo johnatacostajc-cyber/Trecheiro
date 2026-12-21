@@ -53,6 +53,18 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             }
         }
 
+    private val htmlPickerLauncher =
+        registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+            if (uri != null) {
+                try { contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: SecurityException) {}
+                ioExecutor.execute {
+                    val html = contentResolver.openInputStream(uri)?.bufferedReader()?.readText() ?: ""
+                    File(pastaDados(), "vistoria.html").writeText(html)
+                    runOnUiThread { carregarHtmlExterno(html) }
+                }
+            }
+        }
+
     private val kmzPickerLauncher =
         registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
             if (uri != null) {
@@ -211,7 +223,46 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         }
     }
 
+    private fun carregarHtmlExterno(html: String) {
+        val injecao = """
+        <script>
+        (function(){
+          function falar(txt){ if(window.AndroidApp && AndroidApp.speak) AndroidApp.speak(txt); }
+          window.__vtFalar = falar;
+          var avisadas = {};
+          function distM(a,b,c,d){ var R=6371000, p=Math.PI/180; var x=(c-a)*p, y=(d-b)*p; var h=Math.sin(x/2)*Math.sin(x/2)+Math.cos(a*p)*Math.cos(c*p)*Math.sin(y/2)*Math.sin(y/2); return 2*R*Math.asin(Math.sqrt(h)); }
+          function coletarCoords(){
+            var pts=[]; var txt=document.documentElement.innerHTML;
+            var re=/(-2[0-9]\.\d{4,})\s*[,;]\s*(-4[0-9]\.\d{4,})/g, m;
+            while((m=re.exec(txt))!==null){ pts.push({lat:parseFloat(m[1]), lon:parseFloat(m[2])}); }
+            var re2=/(-4[0-9]\.\d{4,})\s*[,;]\s*(-2[0-9]\.\d{4,})/g;
+            while((m=re2.exec(txt))!==null){ pts.push({lat:parseFloat(m[2]), lon:parseFloat(m[1])}); }
+            return pts;
+          }
+          var pontos = coletarCoords();
+          if(navigator.geolocation){
+            navigator.geolocation.watchPosition(function(pos){
+              var la=pos.coords.latitude, lo=pos.coords.longitude;
+              pontos.forEach(function(pt,i){
+                var d=distM(la,lo,pt.lat,pt.lon);
+                if(d<300 && !avisadas[i]){ avisadas[i]=1; falar("Atenção: NC a " + Math.round(d) + " metros."); }
+                if(d>600) delete avisadas[i];
+              });
+            }, function(){}, {enableHighAccuracy:true, maximumAge:2000, timeout:10000});
+          }
+        })();
+        </script>
+        """.trimIndent()
+        val finalHtml = if (html.contains("</body>", true)) html.replace(Regex("(?i)</body>"), injecao + "</body>") else html + injecao
+        webView.loadDataWithBaseURL("file:///android_asset/", finalHtml, "text/html", "UTF-8", null)
+    }
+
     inner class AndroidBridge {
+        @JavascriptInterface
+        fun openHtmlPicker() {
+            runOnUiThread { htmlPickerLauncher.launch(arrayOf("text/html", "*/*")) }
+        }
+
         @JavascriptInterface
         fun openPdfPicker() {
             runOnUiThread {
@@ -245,6 +296,32 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             if (!f.exists()) return ""
             val b64 = Base64.encodeToString(f.readBytes(), Base64.NO_WRAP)
             return "data:image/jpeg;base64,$b64"
+        }
+
+
+        @JavascriptInterface
+        fun exportKmz(fileName: String, kml: String) {
+            runOnUiThread {
+                try {
+                    val dir = File(cacheDir, "export").apply { mkdirs() }
+                    val out = File(dir, fileName)
+                    java.util.zip.ZipOutputStream(out.outputStream()).use { zip ->
+                        zip.putNextEntry(java.util.zip.ZipEntry("doc.kml"))
+                        zip.write(kml.toByteArray(Charsets.UTF_8))
+                        zip.closeEntry()
+                    }
+                    val uri = androidx.core.content.FileProvider.getUriForFile(
+                        this@MainActivity, packageName + ".fileprovider", out)
+                    val i = Intent(Intent.ACTION_SEND).apply {
+                        type = "application/vnd.google-earth.kmz"
+                        putExtra(Intent.EXTRA_STREAM, uri)
+                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    }
+                    startActivity(Intent.createChooser(i, "Salvar / compartilhar KMZ"))
+                } catch (e: Exception) {
+                    webView.evaluateJavascript("alert('Erro ao gerar KMZ: " + e.message + "')", null)
+                }
+            }
         }
 
         @JavascriptInterface
