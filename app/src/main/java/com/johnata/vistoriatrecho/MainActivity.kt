@@ -247,9 +247,10 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                                 else -> c.toString().trim()
                             }
                         }
-                        if ((cel(0).toDoubleOrNull() ?: 0.0) < 100000) continue
+                        val codDig = cel(0).filter { it.isDigit() }
+                        if (codDig.length < 6) continue
                         val o = org.json.JSONObject()
-                        o.put("codigo", cel(0)); o.put("rodovia", cel(2))
+                        o.put("codigo", codDig); o.put("rodovia", cel(2))
                         o.put("kmIni", (cel(4).toDoubleOrNull() ?: 0.0) + (cel(5).toDoubleOrNull() ?: 0.0) / 1000.0)
                         o.put("kmFim", (cel(6).toDoubleOrNull() ?: 0.0) + (cel(7).toDoubleOrNull() ?: 0.0) / 1000.0)
                         o.put("sentido", cel(8)); o.put("atividade", cel(14)); o.put("reparo", cel(16))
@@ -329,6 +330,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             runOnUiThread { htmlPickerLauncher.launch(arrayOf("text/html", "*/*")) }
         }
 
+        @JavascriptInterface
         @JavascriptInterface
         fun openExcelPicker() {
             runOnUiThread { excelPickerLauncher.launch(arrayOf("*/*")) }
