@@ -249,13 +249,14 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                                 else -> c.toString().trim()
                             }
                         }
-                        val codDig = cel(0).filter { it.isDigit() }
-                        if (codDig.length < 6) continue
+                        var base = -1; var codDig = ""
+                        for (ci in 0..5) { val d = cel(ci).filter { it.isDigit() }; if (d.length == 6) { base = ci; codDig = d; break } }
+                        if (base < 0) continue
                         val o = org.json.JSONObject()
-                        o.put("codigo", codDig); o.put("rodovia", cel(2))
-                        o.put("kmIni", (cel(4).toDoubleOrNull() ?: 0.0) + (cel(5).toDoubleOrNull() ?: 0.0) / 1000.0)
-                        o.put("kmFim", (cel(6).toDoubleOrNull() ?: 0.0) + (cel(7).toDoubleOrNull() ?: 0.0) / 1000.0)
-                        o.put("sentido", cel(8)); o.put("atividade", cel(14)); o.put("reparo", cel(16))
+                        o.put("codigo", codDig); o.put("rodovia", cel(base+2))
+                        o.put("kmIni", (cel(base+4).toDoubleOrNull() ?: 0.0) + (cel(base+5).toDoubleOrNull() ?: 0.0) / 1000.0)
+                        o.put("kmFim", (cel(base+6).toDoubleOrNull() ?: 0.0) + (cel(base+7).toDoubleOrNull() ?: 0.0) / 1000.0)
+                        o.put("sentido", cel(base+8)); o.put("atividade", cel(base+14)); o.put("reparo", cel(base+16))
                         arr.put(o)
                     }
                     }
@@ -333,6 +334,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             runOnUiThread { htmlPickerLauncher.launch(arrayOf("text/html", "*/*")) }
         }
 
+        @JavascriptInterface
         @JavascriptInterface
         fun openExcelPicker() {
             runOnUiThread { excelPickerLauncher.launch(arrayOf("*/*")) }
