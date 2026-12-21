@@ -11,8 +11,8 @@ android {
         applicationId = "com.johnata.vistoriatrecho"
         minSdk = 26
         targetSdk = 34
-        versionCode = 2
-        versionName = "2.0.0"
+        versionCode = 3
+        versionName = "2.1.0"
     }
 
     buildTypes {
@@ -48,5 +48,4 @@ dependencies {
     implementation("androidx.activity:activity-ktx:1.9.0")
     // Extração offline real de texto e fotos embutidas de PDFs no Android
     implementation("com.tom-roush:pdfbox-android:2.0.27.0")
-    implementation("org.apache.poi:poi:5.2.5")
 }

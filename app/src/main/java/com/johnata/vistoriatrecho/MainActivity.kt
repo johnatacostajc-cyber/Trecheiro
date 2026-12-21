@@ -28,7 +28,10 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
 
     private lateinit var webView: WebView
     private var tts: TextToSpeech? = null
-    private var ttsReady = false
+    @Volatile private var ttsReady = false
+    @Volatile private var ttsFalhou = false
+    @Volatile private var ttsSemPortugues = false
+    private val falasPendentes = java.util.concurrent.ConcurrentLinkedQueue<String>()
     private val ioExecutor = Executors.newSingleThreadExecutor()
 
     private var pendingGeoOrigin: String? = null
@@ -148,9 +151,28 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     override fun onInit(status: Int) {
         if (status == TextToSpeech.SUCCESS) {
             val res = tts?.setLanguage(Locale("pt", "BR"))
-            ttsReady = res != TextToSpeech.LANG_MISSING_DATA &&
-                res != TextToSpeech.LANG_NOT_SUPPORTED
+            // Sem o pacote pt-BR, fala com a voz padrão do aparelho em vez de ficar mudo.
+            if (res == TextToSpeech.LANG_MISSING_DATA || res == TextToSpeech.LANG_NOT_SUPPORTED) {
+                ttsSemPortugues = true
+                tts?.setLanguage(Locale.getDefault())
+            }
+            // Trata os avisos como navegação: saem no volume de mídia.
+            tts?.setAudioAttributes(
+                android.media.AudioAttributes.Builder()
+                    .setUsage(android.media.AudioAttributes.USAGE_ASSISTANCE_NAVIGATION_GUIDANCE)
+                    .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SPEECH)
+                    .build()
+            )
+            ttsReady = true
+            while (true) dizer(falasPendentes.poll() ?: break, TextToSpeech.QUEUE_ADD)
+        } else {
+            ttsFalhou = true
         }
+    }
+
+    private fun dizer(texto: String, modo: Int) {
+        if (texto.isBlank() || ttsFalhou) return
+        if (ttsReady) tts?.speak(texto, modo, null, "vistoria_tts") else falasPendentes.add(texto)
     }
 
     private fun pastaDados(): File {
@@ -228,103 +250,31 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         }
     }
 
+    /** Copia a planilha escolhida; quem lê (xls, xlsx, csv...) é o trecheiro.js. */
     private fun processExcelUri(uri: Uri) {
         ioExecutor.execute {
             try {
-                val arr = org.json.JSONArray()
-                var diag = ""
                 contentResolver.openInputStream(uri)?.use { input ->
-                    val wb = org.apache.poi.hssf.usermodel.HSSFWorkbook(input)
-                    diag = "abas=" + wb.numberOfSheets
-                    for (si in 0 until wb.numberOfSheets) { val sheet = wb.getSheetAt(si); diag += " aba"+si+" linhas="+sheet.lastRowNum
-                    for (r in 0..sheet.lastRowNum) {
-                        val row = sheet.getRow(r) ?: continue
-                        fun cel(i: Int): String {
-                            val c = row.getCell(i) ?: return ""
-                            return when (c.cellType) {
-                                org.apache.poi.ss.usermodel.CellType.NUMERIC -> {
-                                    val v = c.numericCellValue
-                                    if (v == v.toLong().toDouble()) v.toLong().toString() else v.toString()
-                                }
-                                else -> c.toString().trim()
-                            }
-                        }
-                        var base = -1; var codDig = ""
-                        for (ci in 0..5) { val d = cel(ci).filter { it.isDigit() }; if (d.length == 6) { base = ci; codDig = d; break } }
-                        if (base < 0) continue
-                        val o = org.json.JSONObject()
-                        o.put("codigo", codDig); o.put("rodovia", cel(base+2))
-                        o.put("kmIni", (cel(base+4).toDoubleOrNull() ?: 0.0) + (cel(base+5).toDoubleOrNull() ?: 0.0) / 1000.0)
-                        o.put("kmFim", (cel(base+6).toDoubleOrNull() ?: 0.0) + (cel(base+7).toDoubleOrNull() ?: 0.0) / 1000.0)
-                        o.put("sentido", cel(base+8)); o.put("atividade", cel(base+14)); o.put("reparo", cel(base+16))
-                        arr.put(o)
-                    }
-                    }
-                    wb.close()
-                }
-                File(pastaDados(), "abertas.json").writeText(arr.toString())
-                runOnUiThread {
-                    webView.evaluateJavascript("alert('" + arr.length() + " NCs em aberto carregadas. " + diag + "')", null)
-                }
+                    arquivoPlanilha().outputStream().use { input.copyTo(it) }
+                } ?: throw IllegalStateException("não foi possível abrir o arquivo")
+                runOnUiThread { webView.evaluateJavascript("Trecheiro.importar()", null) }
             } catch (e: Exception) {
-                runOnUiThread { webView.evaluateJavascript("alert('Erro ao ler Excel: " + (e.message ?: "") + "')", null) }
+                val msg = JSONObject.quote("Erro ao abrir a planilha: " + (e.message ?: ""))
+                runOnUiThread { webView.evaluateJavascript("alert($msg)", null) }
             }
         }
     }
 
-    private fun carregarHtmlExterno(html: String) {
-        val injecao = """
-        <script>
-        (function(){
-          function falar(txt){ if(window.AndroidApp && AndroidApp.speak) AndroidApp.speak(txt); }
-          window.__vtFalar = falar;
-          var avisadas = {};
-          function distM(a,b,c,d){ var R=6371000, p=Math.PI/180; var x=(c-a)*p, y=(d-b)*p; var h=Math.sin(x/2)*Math.sin(x/2)+Math.cos(a*p)*Math.cos(c*p)*Math.sin(y/2)*Math.sin(y/2); return 2*R*Math.asin(Math.sqrt(h)); }
-          function coletarCoords(){
-            var pts=[]; var txt=document.documentElement.innerHTML;
-            var re=/(-2[0-9]\.\d{4,})\s*[,;]\s*(-4[0-9]\.\d{4,})/g, m;
-            while((m=re.exec(txt))!==null){ pts.push({lat:parseFloat(m[1]), lon:parseFloat(m[2])}); }
-            var re2=/(-4[0-9]\.\d{4,})\s*[,;]\s*(-2[0-9]\.\d{4,})/g;
-            while((m=re2.exec(txt))!==null){ pts.push({lat:parseFloat(m[2]), lon:parseFloat(m[1])}); }
-            return pts;
-          }
-          var pontos = coletarCoords();
-          if(navigator.geolocation){
-            navigator.geolocation.watchPosition(function(pos){
-              var la=pos.coords.latitude, lo=pos.coords.longitude;
-              pontos.forEach(function(pt,i){
-                var d=distM(la,lo,pt.lat,pt.lon);
-                if(d<300 && !avisadas[i]){ avisadas[i]=1; falar("Atenção: NC a " + Math.round(d) + " metros."); }
-                if(d>600) delete avisadas[i];
-              });
-            }, function(){}, {enableHighAccuracy:true, maximumAge:2000, timeout:10000});
-          }
-        })();
-        </script>
-        """.trimIndent()
+    private fun arquivoPlanilha() = File(cacheDir, "planilha_ncs")
 
-        val abertasJson = try { File(pastaDados(), "abertas.json").readText() } catch (_: Exception) { "[]" }
-        val barra = "<script>window.__abertas=" + abertasJson + ";" + """
-        (function(){
-          var bar=document.createElement('div');
-          bar.style.cssText='position:fixed;left:0;right:0;bottom:0;z-index:99999;background:#111827;color:#fff;font:14px sans-serif;padding:8px 12px;max-height:38vh;overflow:auto;border-top:2px solid #f59e0b';
-          bar.innerHTML='<b>NCs em aberto neste km</b> <span id=vtAbInfo></span><div id=vtAbLista></div>';
-          document.body.appendChild(bar);
-          function fmtKm(v){var k=Math.floor(v);var m=Math.round((v-k)*1000);return k+'+'+String(m).padStart(3,'0');}
-          function atualizar(){
-            var txt=document.body.innerText||'';
-            var m=txt.match(/(SPA\s*\d+\/\d+|SP\s*\d+)[^0-9]{0,40}?(\d{1,3})\s*\+\s*(\d{3})/i);
-            var lista=document.getElementById('vtAbLista'); var info=document.getElementById('vtAbInfo');
-            if(!m){info.textContent='(abra uma NC)';lista.innerHTML='';return;}
-            var rod=m[1].replace(/\s+/g,' ').toUpperCase(); var km=parseInt(m[2]) + parseInt(m[3])/1000;
-            var perto=(window.__abertas||[]).filter(function(n){return n.rodovia.toUpperCase()===rod && Math.abs(n.kmIni-km)<=0.5;});
-            info.textContent='— '+rod+' km '+fmtKm(km)+' ('+perto.length+')';
-            lista.innerHTML=perto.length?perto.map(function(n){return '• '+n.codigo+' km '+fmtKm(n.kmIni)+' '+n.sentido+' — '+n.atividade+' (reparo '+n.reparo+')';}).join('<br>'):'Nenhuma NC em aberto num raio de 500 m deste km.';
-          }
-          setInterval(atualizar,1500); atualizar();
-        })();
-        """ + "</" + "script>"
-        val finalHtml = if (html.contains("</body>", true)) html.replace(Regex("(?i)</body>"), injecao + barra + "</body>") else html + injecao + barra
+    // Fora de pastaDados(), que é esvaziada ao importar um PDF.
+    private fun arquivoAbertas() = File(filesDir, "ncs_abertas.json")
+
+    private fun carregarHtmlExterno(html: String) {
+        // Inserção literal: Regex.replace() apagaria as barras invertidas do que for inserido.
+        val script = "<script src=\"file:///android_asset/trecheiro.js\"></script>"
+        val fimBody = html.lastIndexOf("</body>", ignoreCase = true)
+        val finalHtml = if (fimBody >= 0) html.substring(0, fimBody) + script + html.substring(fimBody) else html + script
         webView.loadDataWithBaseURL("file:///android_asset/", finalHtml, "text/html", "UTF-8", null)
     }
 
@@ -400,11 +350,44 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             }
         }
 
+        /** Fala na hora, cortando o que estiver sendo dito. */
         @JavascriptInterface
-        fun speak(text: String) {
-            if (ttsReady && text.isNotBlank()) {
-                tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "vistoria_tts")
+        fun speak(text: String) = dizer(text, TextToSpeech.QUEUE_FLUSH)
+
+        /** Entra na fila, sem cortar o aviso anterior. */
+        @JavascriptInterface
+        fun falar(text: String) = dizer(text, TextToSpeech.QUEUE_ADD)
+
+        @JavascriptInterface
+        fun calar() {
+            falasPendentes.clear()
+            tts?.stop()
+        }
+
+        /** Motivo provável de a voz não sair, ou vazio se está tudo certo. */
+        @JavascriptInterface
+        fun problemaVoz(): String {
+            val audio = getSystemService(AUDIO_SERVICE) as android.media.AudioManager
+            return when {
+                ttsFalhou -> "O celular está sem motor de voz. Instale ou ative os Serviços de Fala do Google."
+                audio.getStreamVolume(android.media.AudioManager.STREAM_MUSIC) == 0 -> "O volume de mídia está no zero."
+                ttsSemPortugues -> "A voz em português não está instalada. Baixe em Configurações > Conversão de texto em voz."
+                else -> ""
             }
+        }
+
+        @JavascriptInterface
+        fun lerPlanilha(): String = Base64.encodeToString(arquivoPlanilha().readBytes(), Base64.NO_WRAP)
+
+        @JavascriptInterface
+        fun lerAbertas(): String = if (arquivoAbertas().exists()) arquivoAbertas().readText() else "[]"
+
+        @JavascriptInterface
+        fun salvarAbertas(json: String): Boolean = try {
+            arquivoAbertas().writeText(json)
+            true
+        } catch (_: Exception) {
+            false
         }
 
         @JavascriptInterface
