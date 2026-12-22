@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="pt-BR" data-trecheiro-inicio>
+<html lang="pt-BR">
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
@@ -235,7 +235,7 @@
     position: relative;
     background: #060b16;
     width: 100%;
-    min-height: 240px;
+    min-height: 180px;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -243,7 +243,7 @@
   }
   .photo-box img {
     width: 100%;
-    max-height: 360px;
+    max-height: 32vh;
     object-fit: cover;
     display: block;
     cursor: zoom-in;
@@ -371,7 +371,7 @@
   #mapScreen {
     position: relative;
     height: calc(100vh - 152px);
-    min-height: 460px;
+    min-height: 300px;
     overflow: hidden;
     background-color: #050b18;
     background-image:
@@ -578,16 +578,14 @@
 <header class="top-header">
   <div class="header-row">
     <div class="title-block">
-      <div class="app-title" id="appTitle">Vistoria Trecho</div>
+      <div class="app-title" id="appTitle">Trecheiro</div>
       <div class="status-line">
         <span class="offline-badge">OFFLINE</span>
         <span id="gpsText">GPS desligado</span>
       </div>
     </div>
     <div class="header-btns">
-      <button class="h-btn" id="btnGps" onclick="toggleGps()">📍 GPS</button>
-      <button class="h-btn" id="btnVoice" onclick="toggleVoice()">🔇 Voz</button>
-      <button class="h-btn" onclick="openMenu()" title="Menu PDF / KMZ / Relatório">📤</button>
+      <button class="h-btn" onclick="openMenu()" title="Menu">☰ Menu</button>
     </div>
   </div>
   <div class="progress-wrap">
@@ -599,7 +597,7 @@
   </div>
   <div class="tabs">
     <button class="tab-btn active" id="tabBtnDirecao" onclick="switchTab('direcao')">🚗 Direção</button>
-    <button class="tab-btn" id="tabBtnMapa" onclick="switchTab('mapa')">🗺️ Mapa KMZ</button>
+    <button class="tab-btn" id="tabBtnMapa" onclick="switchTab('mapa')">🗺️ Mapa</button>
     <button class="tab-btn" id="tabBtnTrajeto" onclick="switchTab('trajeto')">📋 Trajeto (<span id="tabCount">0</span>)</button>
   </div>
 </header>
@@ -612,9 +610,10 @@
 <section id="viewDirecao" class="page">
   <div id="emptyState" class="empty-card">
     <h2>Pronto para o trecho</h2>
-    <p>Selecione o PDF de NCs do SISF/ARTESP. O app extrai automaticamente código, rodovia, km, sentido, datas, descrição e a foto real de cada NC — montando as três telas offline.</p>
-    <button class="btn-primary" onclick="pickHtml()">Abrir HTML da vistoria (Gemini)</button>
-    <button class="menu-btn" style="margin-top:10px; text-align:center;" onclick="pickExcel()">Subir Excel de NCs em aberto (Lote 28)</button>
+    <p>Abra o PDF do Relatório de Conservação de Rotina. O app lê cada NC com a foto, acha a posição pela rodovia e pelo km e avisa por voz quando você estiver chegando.</p>
+    <button class="btn-primary" onclick="pickPdf()">Abrir PDF das NCs</button>
+    <button class="menu-btn" style="margin-top:10px; text-align:center;" onclick="pickExcel()">Carregar planilha de NCs em aberto</button>
+    <button class="menu-btn" style="text-align:center;" onclick="pickHtml()">Abrir HTML da vistoria (Gemini)</button>
   </div>
 
   <div id="direcaoContent" class="hidden">
@@ -644,6 +643,7 @@
           <span class="dates-txt" id="datesTxt"></span>
         </div>
         <div class="ativ-txt" id="ativTxt"></div>
+        <div class="dates-txt" id="obsTxt" style="margin-bottom:8px;font-size:13px;color:#fbbf24"></div>
 
         <div class="status-actions">
           <button class="st-btn reparada" id="stRep" onclick="setStatus('reparada')">Reparada</button>
@@ -651,6 +651,7 @@
           <button class="st-btn obs" id="stObs" onclick="setStatus('obs')">Obs / Parcial</button>
         </div>
 
+        <button class="menu-btn" style="text-align:center;margin:10px 0 0" id="btnNavegar" onclick="navegar()">🧭 Navegar até a NC</button>
         <input class="nota-input" id="notaInput" placeholder="Anotação rápida / observação..." oninput="saveNote(this.value)" />
       </div>
     </div>
@@ -703,6 +704,8 @@
 <div class="modal" id="menuModal" onclick="if(event.target===this) closeMenu()">
   <div class="modal-card">
     <h3>Opções da Vistoria</h3>
+    <button class="menu-btn" onclick="closeMenu(); pickPdf();">📄 Abrir outro PDF</button>
+    <button class="menu-btn" onclick="closeMenu(); pickHtml();">🌐 Abrir HTML da vistoria (Gemini)</button>
     <button class="menu-btn" onclick="closeMenu(); gerarKmz();">⬇️ Gerar KMZ das NCs deste PDF</button>
     <button class="menu-btn" onclick="closeMenu(); shareReport();">📤 Compartilhar relatório (WhatsApp)</button>
     <button class="menu-btn" style="color:#fca5a5;" onclick="closeMenu(); clearStatuses();">🗑️ Limpar marcações deste PDF</button>
@@ -717,23 +720,22 @@
 
 <script>
   const hasAndroid = typeof window.AndroidApp !== "undefined";
-  let meta = { title: "Vistoria Trecho", fileName: "", total: 0, ncs: [] };
-  let kmzData = { lines: [], points: [] };
+  let meta = { title: "Trecheiro", fileName: "", total: 0, ncs: [] };
   let currentIdx = 0;
   let mapSelectedIdx = 0;
   let filter = "todas";
-  let voiceOn = false;
-  let gpsWatch = null;
   let gpsCoords = null;
   const photoCache = {};
 
   // Estado do mapa Canvas
   let mapScale = 1, mapOffsetX = 0, mapOffsetY = 0;
-  let dragging = false, lastX = 0, lastY = 0;
+  let dragging = false;
   let projectedPoints = [];
+  let fitScale = 1;
+  const dedos = new Map();
 
   function storeKey() {
-    return "vt_v2_" + (meta.fileName || "default");
+    return "vt_v3_" + (meta.ncs.map(n => n.codigo).join("_") || "vazio");
   }
   function loadStates() {
     try { return JSON.parse(localStorage.getItem(storeKey()) || "{}"); } catch { return {}; }
@@ -763,7 +765,6 @@
   function pickHtml(){ if(hasAndroid) window.AndroidApp.openHtmlPicker(); }
   function pickPdf() {
     if (hasAndroid) window.AndroidApp.openPdfPicker();
-    else alert("Abra este app no Android (APK) para extrair o PDF offline.");
   }
 
   function escXml(s){return String(s||"").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");}
@@ -784,37 +785,43 @@
     else alert("Abra no APK para gerar o KMZ.");
   }
 
-  function pickKmz() {
-    if (hasAndroid) window.AndroidApp.openKmzPicker();
-  }
-
-  window.onPdfStart = function(name) {
-    document.getElementById("loadingBox").classList.remove("hidden");
-    document.getElementById("loadingTxt").textContent = "Extraindo NCs e fotos de: " + name + "...";
-    Object.keys(photoCache).forEach(k => delete photoCache[k]);
-  };
   window.onPdfProgress = function(done, total) {
-    document.getElementById("loadingTxt").textContent = "Processando página " + done + " de " + total + "...";
+    document.getElementById("loadingBox").classList.remove("hidden");
+    document.getElementById("loadingTxt").textContent = "Lendo página " + done + " de " + total + "...";
   };
-  window.onPdfDone = function(jsonStr) {
+  async function lerPdfNovo(nome) {
+    window.onPdfProgress(0, "?");
+    try {
+      const nova = await Trecheiro.importarPdf(nome);
+      Object.keys(photoCache).forEach(k => delete photoCache[k]);
+      abrirVistoria(nova);
+      const ruins = meta.ncs.filter(n => n.falta.length);
+      Trecheiro.falar("Foram lidas " + meta.total + " não conformidades.");
+      alert(meta.total + (meta.total === 1 ? " NC lida." : " NCs lidas.") + (ruins.length
+        ? "\nConfira " + ruins.length + " antes de sair:\n" + ruins.map(n => "• " + (n.codigo || "sem código") + " (" + n.rodovia + " km " + n.km + "): falta " + n.falta.join(", ")).join("\n")
+        : "\nTodas com foto, dados completos e posição no mapa."));
+    } catch (e) {
+      alert("Não consegui ler o PDF: " + ((e && e.message) || e));
+    }
     document.getElementById("loadingBox").classList.add("hidden");
-    meta = JSON.parse(jsonStr);
-    currentIdx = 0;
-    mapSelectedIdx = 0;
+  }
+  function abrirVistoria(m) {
+    meta = m;
+    currentIdx = mapSelectedIdx = 0;
+    Trecheiro.definirRetorno(meta.ncs);
     renderAll();
     fitAll();
-    speak("Foram encontradas " + meta.total + " não conformidades.");
-  };
-  window.onPdfError = function(msg) {
-    document.getElementById("loadingBox").classList.add("hidden");
-    alert("Erro: " + msg);
-  };
-  window.onKmzLoaded = function(jsonStr) {
-    kmzData = JSON.parse(jsonStr);
-    fitAll();
-    drawMap();
-    alert("KMZ carregado no mapa com sucesso!");
-  };
+  }
+  function navegar() {
+    const nc = meta.ncs[currentIdx];
+    if (nc.lat == null) { alert("Esta NC ficou sem posição no mapa."); return; }
+    window.AndroidApp.navegar(nc.lat, nc.lon);
+  }
+  function distTxt(nc) {
+    if (!gpsCoords || nc.lat == null) return "";
+    const d = Trecheiro.dist(gpsCoords.latitude, gpsCoords.longitude, nc.lat, nc.lon);
+    return d < 1000 ? Math.round(d / 10) * 10 + " m" : (d / 1000).toFixed(1).replace(".", ",") + " km";
+  }
 
   function updateHeader() {
     document.getElementById("appTitle").textContent = meta.title || "Vistoria Trecho";
@@ -848,7 +855,7 @@
     document.getElementById("segTitle").textContent = nc.segmento || nc.rodovia;
     document.getElementById("ncCounter").textContent = "NC " + (currentIdx + 1) + " / " + meta.ncs.length;
     document.getElementById("rodTitle").textContent = nc.rodoviaNome ? (nc.rodovia + " • " + nc.rodoviaNome) : nc.rodovia;
-    document.getElementById("kmBig").textContent = "KM " + nc.km;
+    document.getElementById("kmBig").textContent = "KM " + nc.km + (nc.kmFim ? " ao " + nc.kmFim : "");
     document.getElementById("sentidoPill").textContent = nc.sentido || "GERAL";
 
     const img = document.getElementById("ncPhoto");
@@ -864,12 +871,23 @@
     if (nc.limDate) dArr.push("Lim: " + nc.limDate);
     document.getElementById("datesTxt").textContent = dArr.join(" | ");
     document.getElementById("ativTxt").textContent = nc.atividade;
+    document.getElementById("obsTxt").textContent = [nc.obs, (nc.falta || []).length ? "⚠️ Falta: " + nc.falta.join(", ") : ""].filter(Boolean).join(" • ");
+    mostrarDist();
 
     document.getElementById("stRep").classList.toggle("active", st.status === "reparada");
     document.getElementById("stNao").classList.toggle("active", st.status === "nao_reparada");
     document.getElementById("stObs").classList.toggle("active", st.status === "obs");
     document.getElementById("notaInput").value = st.note || "";
   }
+
+  function mostrarDist() {
+    const nc = meta.ncs[currentIdx];
+    if (!nc) return;
+    const d = distTxt(nc);
+    document.getElementById("btnNavegar").textContent = "🧭 Navegar até a NC" + (d ? " • a " + d : "");
+  }
+
+  function esc(t) { const d = document.createElement("div"); d.textContent = t; return d.innerHTML; }
 
   function renderTrajeto() {
     const all = loadStates();
@@ -907,9 +925,9 @@
       row.innerHTML =
         "<img class='nc-thumb' src='" + thumbUrl + "' />" +
         "<div class='nc-row-body'>" +
-          "<div class='nc-row-title'>#" + (i + 1) + " • " + nc.rodovia + " km " + nc.km + "</div>" +
-          "<div class='nc-row-sub'>Sentido " + nc.sentido + (nc.codigo ? " • Cód " + nc.codigo : "") + "</div>" +
-          "<div class='nc-row-sub'>" + nc.atividade + "</div>" +
+          "<div class='nc-row-title'>#" + (i + 1) + " • " + esc(nc.rodovia) + " km " + nc.km + ((nc.falta || []).length ? " ⚠️" : "") + "</div>" +
+          "<div class='nc-row-sub'>Sentido " + esc(nc.sentido) + (nc.codigo ? " • Cód " + esc(nc.codigo) : "") + "</div>" +
+          "<div class='nc-row-sub'>" + esc(nc.atividade) + "</div>" +
         "</div>" +
         "<div class='nc-row-status " + stClass + "'>" + statusLabel(st.status) + "</div>";
       box.appendChild(row);
@@ -968,7 +986,7 @@
   function announceCurrent() {
     const nc = meta.ncs[currentIdx];
     if (!nc) return;
-    speak(nc.rodovia + ", quilômetro " + nc.km.replace("+", " mais ") + ", sentido " + nc.sentido);
+    speak(nc.rodovia.replace("/", " barra ") + ", quilômetro " + nc.km.replace("+", " mais ") + ", sentido " + nc.sentido);
   }
 
   function setFilter(f) { filter = f; renderTrajeto(); }
@@ -981,7 +999,7 @@
     document.getElementById("tabBtnMapa").classList.toggle("active", tab === "mapa");
     document.getElementById("tabBtnTrajeto").classList.toggle("active", tab === "trajeto");
     if (tab === "mapa") {
-      setTimeout(() => { resizeCanvas(); drawMap(); }, 30);
+      setTimeout(fitAll, 30);
     }
   }
 
@@ -990,53 +1008,61 @@
   const ctx = canvas.getContext("2d");
 
   function resizeCanvas() {
+    canvas.parentElement.style.height = (window.innerHeight - document.querySelector(".top-header").offsetHeight) + "px";
     const rect = canvas.parentElement.getBoundingClientRect();
     canvas.width = Math.max(300, rect.width);
     canvas.height = Math.max(300, rect.height);
   }
 
-  function getGeoBounds() {
-    const pts = [];
-    meta.ncs.forEach(nc => {
-      if (nc.lat !== null && nc.lon !== null) pts.push([nc.lat, nc.lon]);
-    });
-    (kmzData.lines || []).forEach(l => (l.coords || []).forEach(c => pts.push(c)));
-    if (!pts.length) return null;
-    let minLat = 90, maxLat = -90, minLon = 180, maxLon = -180;
-    pts.forEach(([la, lo]) => {
-      if (la < minLat) minLat = la;
-      if (la > maxLat) maxLat = la;
-      if (lo < minLon) minLon = lo;
-      if (lo > maxLon) maxLon = lo;
-    });
-    return { minLat, maxLat, minLon, maxLon };
+  // Projeção única (metros a partir do centro): mesma escala nos dois eixos.
+  function mundo(lat, lon) {
+    return [(lon - centro.lon) * 111320 * Math.cos(centro.lat * Math.PI / 180), -(lat - centro.lat) * 110540];
   }
-
+  function tela(lat, lon) {
+    const [x, y] = mundo(lat, lon);
+    return [x * mapScale + mapOffsetX, y * mapScale + mapOffsetY];
+  }
+  let centro = { lat: -21.1, lon: -48 }, trechosMapa = [];
   function fitAll() {
-    mapScale = 1;
-    mapOffsetX = 0;
-    mapOffsetY = 0;
+    resizeCanvas();
+    const com = meta.ncs.filter(n => n.lat != null);
+    if (!com.length) { trechosMapa = []; drawMap(); return; }
+    const la = com.map(n => n.lat), lo = com.map(n => n.lon);
+    const a = Math.min(...la), b = Math.max(...la), c = Math.min(...lo), d = Math.max(...lo);
+    centro = { lat: (a + b) / 2, lon: (c + d) / 2 };
+    const f = 0.3; // rodovias até uns 30 km em volta
+    trechosMapa = Trecheiro.trechos().filter(t => t.cx && t.cx[1] > a - f && t.cx[0] < b + f && t.cx[3] > c - f && t.cx[2] < d + f);
+    const [x0, y0] = mundo(b, c), [x1, y1] = mundo(a, d);
+    mapScale = fitScale = Math.min((canvas.width - 130) / Math.max(800, x1 - x0), (canvas.height - 200) / Math.max(800, y1 - y0));
+    mapOffsetX = canvas.width / 2;
+    mapOffsetY = (canvas.height - 70) / 2;
+    drawMap();
+  }
+  function irPara(lat, lon) {
+    const [x, y] = mundo(lat, lon);
+    mapScale = Math.max(mapScale, 0.12);
+    mapOffsetX = canvas.width / 2 - x * mapScale;
+    mapOffsetY = (canvas.height - 70) / 2 - y * mapScale;
     drawMap();
   }
   function focusCurrent() {
     mapSelectedIdx = currentIdx;
     updateMapCard();
-    const p = projectedPoints[currentIdx];
-    if (p) {
-      mapScale = 1.8;
-      mapOffsetX = (canvas.width / 2 - p.rawX * mapScale);
-      mapOffsetY = (canvas.height / 2 - p.rawY * mapScale);
-      drawMap();
-    }
+    const nc = meta.ncs[currentIdx];
+    if (nc && nc.lat != null) irPara(nc.lat, nc.lon);
   }
   function focusGps() {
-    if (!gpsCoords) { alert("Ative o GPS no topo primeiro."); return; }
-    toggleGps(); toggleGps();
+    if (!gpsCoords) { alert("Ainda sem sinal de GPS."); return; }
+    irPara(gpsCoords.latitude, gpsCoords.longitude);
   }
-  function zoomMap(factor) {
-    mapScale = Math.max(0.6, Math.min(6, mapScale * factor));
+  function zoomEm(factor, cx, cy) {
+    const nova = Math.max(fitScale * 0.2, Math.min(3, mapScale * factor)), k = nova / mapScale;
+    mapOffsetX = cx - (cx - mapOffsetX) * k;
+    mapOffsetY = cy - (cy - mapOffsetY) * k;
+    mapScale = nova;
     drawMap();
   }
+  function zoomMap(factor) { zoomEm(factor > 1 ? 1.6 : 0.625, canvas.width / 2, (canvas.height - 70) / 2); }
 
   function updateMapCard() {
     const card = document.getElementById("mapCard");
@@ -1060,112 +1086,104 @@
     const W = canvas.width, H = canvas.height;
     ctx.clearRect(0, 0, W, H);
     projectedPoints = [];
-    if (!meta.ncs.length && !(kmzData.lines || []).length) return;
+    if (!meta.ncs.length) return;
+    ctx.lineJoin = ctx.lineCap = "round";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
 
-    const pad = 54;
-    const bounds = getGeoBounds();
-
-    const toBaseXY = (lat, lon) => {
-      const spanLon = Math.max(0.01, bounds.maxLon - bounds.minLon);
-      const spanLat = Math.max(0.01, bounds.maxLat - bounds.minLat);
-      const x = pad + ((lon - bounds.minLon) / spanLon) * (W - pad * 2);
-      const y = pad + (1 - (lat - bounds.minLat) / spanLat) * (H - pad * 2 - 70);
-      return [x, y];
-    };
-
-    ctx.save();
-    ctx.translate(mapOffsetX, mapOffsetY);
-    ctx.scale(mapScale, mapScale);
-
-    // Linhas KMZ reais (quando carregado)
-    if (bounds && (kmzData.lines || []).length) {
-      ctx.lineWidth = 4 / Math.sqrt(mapScale);
-      const palette = ["#2dd4bf", "#a855f7", "#38bdf8", "#f59e0b"];
-      kmzData.lines.forEach((line, li) => {
-        ctx.strokeStyle = palette[li % palette.length];
+    const daVistoria = new Set(meta.ncs.map(n => n.chave)), nomes = [];
+    [false, true].forEach(principal => {
+      trechosMapa.forEach(t => {
+        if (daVistoria.has(t.chave) !== principal) return;
+        ctx.strokeStyle = principal ? "#38bdf8" : "#33496f";
+        ctx.lineWidth = principal ? 4 : 2;
         ctx.beginPath();
-        line.coords.forEach(([la, lo], ci) => {
-          const [x, y] = toBaseXY(la, lo);
-          if (ci === 0) ctx.moveTo(x, y);
-          else ctx.lineTo(x, y);
+        let meio = null;
+        t.pts.forEach((p, i) => {
+          const [x, y] = tela(p.la, p.lo);
+          if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y);
+          if (x > 40 && x < W - 60 && y > 60 && y < H - 100) meio = meio || [x, y];
         });
         ctx.stroke();
+        if (meio) nomes.push([t.nome, meio, principal]);
       });
-    }
-
-    // Projeta NCs (lat/lon reais do PDF se existirem, senão rota esquemática por segmento/km)
-    const segs = [...new Set(meta.ncs.map(n => n.segmento))];
-    meta.ncs.forEach((nc, i) => {
-      let rx, ry;
-      if (bounds && nc.lat !== null && nc.lon !== null) {
-        [rx, ry] = toBaseXY(nc.lat, nc.lon);
-      } else {
-        const sIdx = Math.max(0, segs.indexOf(nc.segmento));
-        const t = meta.ncs.length > 1 ? i / (meta.ncs.length - 1) : 0.5;
-        rx = pad + t * (W - pad * 2);
-        ry = pad + 40 + (sIdx % 3) * 65 + Math.sin(t * Math.PI * 2) * 35;
-      }
-      projectedPoints.push({ rawX: rx, rawY: ry });
+    });
+    const usados = [];
+    ctx.font = "bold 11px sans-serif";
+    nomes.sort((a, b) => b[2] - a[2]).forEach(([nome, [x, y], principal]) => {
+      if (usados.some(u => u[2] === nome || (Math.abs(u[0] - x) < 70 && Math.abs(u[1] - y) < 20))) return;
+      usados.push([x, y, nome]);
+      ctx.fillStyle = "rgba(7,15,33,.85)";
+      const w = ctx.measureText(nome).width + 8;
+      ctx.fillRect(x - w / 2, y - 8, w, 16);
+      ctx.fillStyle = principal ? "#7dd3fc" : "#94a3b8";
+      ctx.fillText(nome, x, y);
     });
 
-    // Linha conectando trajeto das NCs quando não há KMZ
-    if (!(kmzData.lines || []).length && projectedPoints.length >= 2) {
-      ctx.strokeStyle = "#334155";
-      ctx.lineWidth = 5 / Math.sqrt(mapScale);
-      ctx.beginPath();
-      projectedPoints.forEach((p, i) => {
-        if (i === 0) ctx.moveTo(p.rawX, p.rawY);
-        else ctx.lineTo(p.rawX, p.rawY);
-      });
-      ctx.stroke();
-    }
-
-    // Desenha marcadores das NCs
     const all = loadStates();
-    projectedPoints.forEach((p, i) => {
-      const st = (all[i] && all[i].status) || "";
-      const isSel = i === mapSelectedIdx;
-      const r = isSel ? 17 : 12;
-      ctx.fillStyle = st === "reparada" ? "#10b981" : (st === "nao_reparada" ? "#ef4444" : (st === "obs" ? "#f59e0b" : "#475569"));
+    projectedPoints = meta.ncs.map(nc => {
+      if (nc.lat == null) return null;
+      const [x, y] = tela(nc.lat, nc.lon);
+      return { x, y };
+    });
+    const ordem = projectedPoints.map((_, i) => i).filter(i => i !== mapSelectedIdx).concat(mapSelectedIdx);
+    ordem.forEach(i => {
+      const p = projectedPoints[i];
+      if (!p) return;
+      const st = (all[i] && all[i].status) || "", isSel = i === mapSelectedIdx;
+      ctx.fillStyle = st === "reparada" ? "#10b981" : st === "nao_reparada" ? "#ef4444" : st === "obs" ? "#f59e0b" : "#475569";
       ctx.beginPath();
-      ctx.arc(p.rawX, p.rawY, r, 0, Math.PI * 2);
+      ctx.arc(p.x, p.y, isSel ? 17 : 12, 0, Math.PI * 2);
       ctx.fill();
-      if (isSel) {
-        ctx.strokeStyle = "#ffffff";
-        ctx.lineWidth = 3;
-        ctx.stroke();
-      }
-      ctx.fillStyle = st === "reparada" ? "#052e16" : "#ffffff";
-      ctx.font = "bold " + (isSel ? "12" : "10") + "px sans-serif";
-      ctx.textAlign = "center";
-      ctx.textBaseline = "middle";
-      ctx.fillText(String(i + 1), p.rawX, p.rawY);
+      ctx.strokeStyle = isSel ? "#ffffff" : "#0b162d";
+      ctx.lineWidth = isSel ? 3 : 1.5;
+      ctx.stroke();
+      ctx.fillStyle = "#ffffff";
+      ctx.font = "bold " + (isSel ? 12 : 10) + "px sans-serif";
+      ctx.fillText(String(i + 1), p.x, p.y);
     });
 
-    ctx.restore();
+    if (gpsCoords) {
+      const [x, y] = tela(gpsCoords.latitude, gpsCoords.longitude);
+      ctx.fillStyle = "rgba(34,197,94,.25)";
+      ctx.beginPath(); ctx.arc(x, y, 18, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = "#22c55e"; ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(x, y, 8, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    }
   }
 
   canvas.addEventListener("pointerdown", e => {
-    dragging = true;
-    lastX = e.clientX;
-    lastY = e.clientY;
+    canvas.setPointerCapture(e.pointerId);
+    dedos.set(e.pointerId, [e.clientX, e.clientY]);
+    dragging = false;
   });
   canvas.addEventListener("pointermove", e => {
-    if (!dragging) return;
-    mapOffsetX += (e.clientX - lastX);
-    mapOffsetY += (e.clientY - lastY);
-    lastX = e.clientX;
-    lastY = e.clientY;
-    drawMap();
+    const ant = dedos.get(e.pointerId);
+    if (!ant) return;
+    const dx = e.clientX - ant[0], dy = e.clientY - ant[1];
+    if (dedos.size === 1) {
+      if (!dragging && Math.hypot(dx, dy) < 6) return;
+      dragging = true;
+      mapOffsetX += dx;
+      mapOffsetY += dy;
+      dedos.set(e.pointerId, [e.clientX, e.clientY]);
+      drawMap();
+    } else {
+      dragging = true;
+      const outro = [...dedos].find(([id]) => id !== e.pointerId)[1], r = canvas.getBoundingClientRect();
+      const antes = Math.hypot(ant[0] - outro[0], ant[1] - outro[1]), agora = Math.hypot(e.clientX - outro[0], e.clientY - outro[1]);
+      dedos.set(e.pointerId, [e.clientX, e.clientY]);
+      if (antes > 10) zoomEm(agora / antes, (e.clientX + outro[0]) / 2 - r.left, (e.clientY + outro[1]) / 2 - r.top);
+    }
   });
+  canvas.addEventListener("pointercancel", e => dedos.delete(e.pointerId));
   canvas.addEventListener("pointerup", e => {
-    dragging = false;
-    const rect = canvas.getBoundingClientRect();
-    const mx = (e.clientX - rect.left - mapOffsetX) / mapScale;
-    const my = (e.clientY - rect.top - mapOffsetY) / mapScale;
+    dedos.delete(e.pointerId);
+    if (dragging) return;
+    const rect = canvas.getBoundingClientRect(), mx = e.clientX - rect.left, my = e.clientY - rect.top;
     let best = -1, bestD = 26;
     projectedPoints.forEach((p, i) => {
-      const d = Math.hypot(p.rawX - mx, p.rawY - my);
+      const d = p ? Math.hypot(p.x - mx, p.y - my) : Infinity;
       if (d < bestD) { bestD = d; best = i; }
     });
     if (best >= 0) {
@@ -1175,43 +1193,16 @@
     }
   });
 
-  // GPS & Voz
-  function toggleGps() {
-    const btn = document.getElementById("btnGps");
+  // GPS: a leitura vem do trecheiro.js, que também cuida dos avisos por voz.
+  window.aoGps = function(pos) {
     const txt = document.getElementById("gpsText");
-    if (gpsWatch !== null) {
-      navigator.geolocation.clearWatch(gpsWatch);
-      gpsWatch = null;
-      btn.classList.remove("active");
-      txt.textContent = "GPS desligado";
-      return;
-    }
-    if (!navigator.geolocation) { alert("GPS indisponível."); return; }
-    txt.textContent = "Buscando GPS...";
-    gpsWatch = navigator.geolocation.watchPosition(
-      pos => {
-        gpsCoords = pos.coords;
-        btn.classList.add("active");
-        const spd = pos.coords.speed ? Math.round(pos.coords.speed * 3.6) : 0;
-        txt.textContent = spd + " km/h • ±" + Math.round(pos.coords.accuracy) + "m";
-      },
-      () => {
-        btn.classList.remove("active");
-        txt.textContent = "Sem sinal GPS";
-      },
-      { enableHighAccuracy: true, maximumAge: 3000, timeout: 15000 }
-    );
-  }
-  function toggleVoice() {
-    voiceOn = !voiceOn;
-    const btn = document.getElementById("btnVoice");
-    btn.classList.toggle("active", voiceOn);
-    btn.textContent = voiceOn ? "🔊 Voz" : "🔇 Voz";
-  }
-  function speak(t) {
-    if (!voiceOn) return;
-    if (hasAndroid) window.AndroidApp.speak(t);
-  }
+    if (!pos) { txt.textContent = "Sem sinal de GPS"; return; }
+    gpsCoords = pos.coords;
+    txt.textContent = Math.round((pos.coords.speed || 0) * 3.6) + " km/h • ±" + Math.round(pos.coords.accuracy) + "m";
+    mostrarDist();
+    if (!document.getElementById("viewMapa").classList.contains("hidden")) drawMap();
+  };
+  function speak(t) { Trecheiro.falar(t); }
 
   function openMenu() { document.getElementById("menuModal").classList.add("open"); }
   function closeMenu() { document.getElementById("menuModal").classList.remove("open"); }
@@ -1239,15 +1230,15 @@
     }
   }
 
-  window.addEventListener("DOMContentLoaded", () => {
-    if (hasAndroid) {
-      const raw = window.AndroidApp.getSavedMeta();
-      if (raw) { try { meta = JSON.parse(raw); } catch {} }
-      const rawK = window.AndroidApp.getSavedKmz();
-      if (rawK) { try { kmzData = JSON.parse(rawK); } catch {} }
-    }
-    renderAll();
-  });
+  // Chamado pelo trecheiro.js quando a página e a malha de rodovias estão prontas.
+  window.paginaTrecheiro = function() {
+    let salva = null;
+    try { salva = JSON.parse(window.AndroidApp.getSavedMeta()); } catch {}
+    if (salva && salva.ncs && salva.ncs.every(n => n.falta)) abrirVistoria(salva);
+    else { Trecheiro.definirRetorno([]); renderAll(); }
+    const nome = window.AndroidApp.pdfPendente();
+    if (nome) lerPdfNovo(nome);
+  };
 </script>
 <script src="trecheiro.js"></script>
 </body>

@@ -1,11 +1,13 @@
-# Vistoria Trecho v2 (Android APK com Parser Real de PDF + 3 Telas)
+# Trecheiro
 
-Agora o aplicativo **NÃO apenas exibe páginas do PDF**: ele usa **PDFBox-Android (`com.tom-roush:pdfbox-android`)** para ler o texto estruturado e extrair as **fotos embutidas reais** de cada NC 100% offline no celular, montando exatamente as 3 telas do seu HTML:
-1. **Direção** — Rodovia, nome do trecho, **KM em destaque**, badge de sentido, foto ampliável com status (**Reparada / Não Reparada / Obs / Parcial**), código, datas `Const | Lim`, descrição e botões **Anterior / Próx. Pend. / Próxima**.
-2. **Mapa KMZ** — Mapa offline em grade escura com zoom/arraste, marcadores numerados coloridos por status, cartão inferior flutuante com miniatura e botão **Abrir**, e importação opcional de arquivo **.kmz / .kml** real.
-3. **Trajeto (N)** — Lista agrupada por segmentos (`SP 322 OESTE`, `SP 322 LESTE`, etc.), filtros (**Todas / Pendentes / Reparadas / Não Reparadas**), miniatura da foto, código e status.
+App Android para retorno de NCs em rodovias, 100% offline.
 
-## Como compilar o `.apk`
-1. Suba o conteúdo deste `.zip` para o seu repositório no GitHub (incluindo `.github/workflows/build-apk.yml`).
-2. Abra a aba **Actions** → aguarde o workflow **Compilar APK Vistoria Trecho** finalizar.
-3. Baixe o arquivo **VistoriaTrecho-APK** (`app-debug.apk`) e instale no celular.
+- **PDF**: lê o "Relatório de Conservação de Rotina" (pdf.js) com os dados e a foto de cada NC e confere o que faltou.
+- **Planilha**: carrega as NCs em aberto (.xls, .xlsx, .csv) e mostra as que estão a até 500 m.
+- **HTML**: continua abrindo o HTML de vistoria gerado no Gemini.
+- **Voz**: avisa a 1 km e a 200 m das NCs de retorno, e a 500 m das NCs em aberto.
+
+A lógica fica em `app/src/main/assets/trecheiro.js` e a tela em `index.html`.
+`malha_sp.json` vem do Sistema Rodoviário Estadual do DER-SP (dados abertos, CC BY 4.0), com o km ajustado pelos marcos da ARTESP (dados abertos).
+
+Cada envio para `main` compila o APK e guarda o mais recente no ramo `apk`.

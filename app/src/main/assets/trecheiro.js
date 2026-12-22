@@ -122,6 +122,104 @@
     }));
   }
 
+  // ---------- PDF "Relatório de Conservação de Rotina" ----------
+  var ROTULOS = [
+    ["codigo", /^C[oó]digo Fiscaliza[cç][aã]o\s*:/i], ["concessionaria", /^Concession[aá]ria\s*:/i], ["lote", /^Lote\s*:/i],
+    ["rodovia", /^Rodovia \(SP\)\s*:/i], ["rodoviaNome", /^Rodovia\s*:/i], ["kmIni", /^Km\+m\s*-\s*Inicial\s*:/i],
+    ["kmFim", /^Km\+m\s*-\s*Final\s*:/i], ["sentido", /^Sentido\s*:/i], ["atividade", /^Atividade\s*:/i],
+    ["obs", /^Observa[cç][aã]o\s*:/i], ["constDate", /^Constata[cç][aã]o\s*-/i], ["limDate", /^Data Limite para Reparo\s*-/i]
+  ];
+  /**
+   * Uma página: textos [{t,x,y}] e fotos [{id,x,y,h}] (y cresce para cima, como no PDF).
+   * Cada valor é o texto à direita do rótulo, na mesma linha; cada foto pertence à NC em cuja faixa ela está.
+   */
+  function lerPagina(textos, fotos) {
+    var its = textos.filter(function (i) { return i.t.trim(); }).map(function (i) {
+      var o = { t: i.t.trim(), x: i.x, y: i.y };
+      ROTULOS.some(function (r) { var m = o.t.match(r[1]); if (m) { o.rot = r[0]; o.resto = o.t.slice(m[0].length).trim(); } return m; });
+      return o;
+    });
+    var topos = its.filter(function (i) { return i.rot === "codigo"; }).sort(function (a, b) { return b.y - a.y; });
+    return topos.map(function (topo, n) {
+      var cima = topo.y + 8, baixo = topos[n + 1] ? topos[n + 1].y + 8 : -Infinity, nc = {};
+      var meus = its.filter(function (i) { return i.y <= cima && i.y > baixo; });
+      var rots = meus.filter(function (i) { return i.rot; });
+      rots.forEach(function (l) {
+        var prox = Math.min.apply(null, rots.filter(function (o) { return o !== l && Math.abs(o.y - l.y) < 5 && o.x > l.x; }).map(function (o) { return o.x; }).concat(Infinity));
+        // Observação e atividade longas podem quebrar em mais linhas: vão até o próximo rótulo abaixo.
+        var fundo = l.y - 5;
+        if (l.rot === "obs" || l.rot === "atividade") {
+          var ab = rots.filter(function (o) { return o.y < l.y - 5; }).map(function (o) { return o.y; });
+          if (ab.length) fundo = Math.max.apply(null, ab) + 5;
+        }
+        var v = meus.filter(function (i) { return !i.rot && i.x > l.x && i.x < prox && i.y < l.y + 5 && i.y > fundo; })
+          .sort(function (a, b) { return Math.abs(b.y - a.y) > 4 ? b.y - a.y : a.x - b.x; }).map(function (i) { return i.t; });
+        nc[l.rot] = [l.resto].concat(v).join(" ").replace(/\s+/g, " ").trim();
+      });
+      // A foto da constatação fica na metade esquerda (à direita vai a do reparo).
+      var f = fotos.filter(function (i) { var c = i.y + i.h / 2; return c < cima && c > baixo && i.h > 40; })
+        .sort(function (a, b) { return a.x - b.x; })[0];
+      nc.foto = f && f.x < 300 ? f.id : null;
+      return nc;
+    });
+  }
+  /** Completa as NCs lidas: km, posição pela malha, lista do que faltou; e ordena por rodovia e km. */
+  function completar(lidas, malha) {
+    var ordem = {}, vistos = {};
+    var ncs = lidas.filter(function (n) { var k = n.codigo || Math.random(); if (vistos[k]) return false; vistos[k] = 1; return true; }).map(function (n) {
+      var a = kmMetros(n.kmIni), b = kmMetros(n.kmFim), ch = chaveRod(n.rodovia), p = a != null && ch ? coordenada(malha, ch, a) : null;
+      if (ordem[ch] == null) ordem[ch] = Object.keys(ordem).length;
+      var falta = [];
+      if (!/^\d{4,}$/.test(n.codigo || "")) falta.push("código");
+      if (!ch) falta.push("rodovia");
+      if (a == null) falta.push("km");
+      if (!n.sentido) falta.push("sentido");
+      if (!n.atividade) falta.push("atividade");
+      if (!/^\d{2}\/\d{2}\/\d{4}$/.test(n.limDate || "")) falta.push("data limite");
+      if (!n.foto) falta.push("foto");
+      if (!p) falta.push("posição no mapa");
+      return { codigo: n.codigo || "", rodovia: n.rodovia || "Rodovia", rodoviaNome: n.rodoviaNome || "", chave: ch, m: a,
+        km: a == null ? "—" : fmtKm(a), kmFim: b != null && b !== a ? fmtKm(b) : "", sentido: n.sentido || "", atividade: n.atividade || "",
+        obs: n.obs || "", constDate: n.constDate || "", limDate: n.limDate || "", concessionaria: n.concessionaria || "", lote: n.lote || "",
+        foto: n.foto, lat: p ? p.la : null, lon: p ? p.lo : null, falta: falta };
+    });
+    ncs.sort(function (x, y) { return ordem[x.chave] - ordem[y.chave] || (x.m || 0) - (y.m || 0); });
+    ncs.forEach(function (n) {
+      var g = ncs.filter(function (o) { return o.chave === n.chave && o.m != null; });
+      n.segmento = n.rodovia + (g.length ? " (km " + g[0].km + (g.length > 1 ? " → " + g[g.length - 1].km : "") + ")" : "");
+    });
+    return ncs;
+  }
+
+  // ---------- Malha oficial (DER-SP com km ajustado pelos marcos da ARTESP) ----------
+  function abrirMalha(j) {
+    return j.trechos.map(function (t) {
+      var f = t[1], a = 0, o = 0, m = 0, pts = [], c = [90, -90, 180, -180];
+      for (var i = 0; i < f.length; i += 3) {
+        a += f[i]; o += f[i + 1]; m += f[i + 2];
+        var la = a / 1e5, lo = o / 1e5;
+        pts.push({ la: la, lo: lo, m: m, s: 0 });
+        c = [Math.min(c[0], la), Math.max(c[1], la), Math.min(c[2], lo), Math.max(c[3], lo)];
+      }
+      return { chave: t[0], nome: t[0].replace(/^([A-Z]+)(\d+)(?:\/(\d+))?$/, function (_, s, n, b) { return s + " " + n.padStart(3, "0") + (b ? "/" + b.padStart(3, "0") : ""); }), pts: pts, cx: c };
+    });
+  }
+  function coordenada(rods, chave, m) {
+    var perto = null;
+    for (var k = 0; k < rods.length; k++) {
+      var t = rods[k]; if (t.chave !== chave || t.pts[0].m == null) continue;
+      for (var i = 0; i < t.pts.length; i++) {
+        var a = t.pts[i], b = t.pts[i + 1], d = Math.abs(a.m - m);
+        if (b && b.m !== a.m && (m - a.m) * (m - b.m) <= 0) {
+          var u = (m - a.m) / (b.m - a.m);
+          return { la: a.la + (b.la - a.la) * u, lo: a.lo + (b.lo - a.lo) * u };
+        }
+        if (!perto || d < perto.d) perto = { d: d, la: a.la, lo: a.lo };
+      }
+    }
+    return perto && perto.d <= 300 ? perto : null;
+  }
+
   // ---------- Km ao longo do traçado do HTML ----------
   /**
    * traçados: [{name, coords:[[lat,lon],...]}]; ncs: [{chave, m, lat, lon}] com km conhecido.
@@ -184,12 +282,13 @@
   }
   function projetar(t, la, lo) {
     var kx = 111320 * Math.cos(la * Math.PI / 180), ky = 110540, m = { d: Infinity, s: 0 };
+    if (t.cx && (la < t.cx[0] - 0.003 || la > t.cx[1] + 0.003 || lo < t.cx[2] - 0.003 || lo > t.cx[3] + 0.003)) return m;
     for (var i = 0; i < t.pts.length - 1; i++) {
       var a = t.pts[i], b = t.pts[i + 1];
       var ax = (a.lo - lo) * kx, ay = (a.la - la) * ky, dx = (b.lo - a.lo) * kx, dy = (b.la - a.la) * ky;
       var q = dx * dx + dy * dy, u = q ? Math.max(0, Math.min(1, -(ax * dx + ay * dy) / q)) : 0;
       var d = Math.hypot(ax + u * dx, ay + u * dy);
-      if (d < m.d) m = { d: d, s: a.s + (b.s - a.s) * u };
+      if (d < m.d) m = { d: d, s: a.s + (b.s - a.s) * u, m: a.m == null ? null : a.m + (b.m - a.m) * u };
     }
     return m;
   }
@@ -206,7 +305,7 @@
       var p = projetar(t, la, lo);
       if (p.d > lim) return;
       var nota = p.d - (anterior && anterior.chave === t.chave ? 40 : 0);
-      if (!m || nota < m.nota) m = { nota: nota, chave: t.chave, nome: t.nome, m: Math.max(0, kmEm(t, p.s)) };
+      if (!m || nota < m.nota) m = { nota: nota, chave: t.chave, nome: t.nome, m: Math.max(0, p.m == null ? kmEm(t, p.s) : p.m) };
     });
     return m;
   }
@@ -216,17 +315,32 @@
   var RAIO_ABERTA = 500, REARMA = 2000;
   /** Decide o que falar nesta leitura do GPS. `memo` guarda o que já foi avisado. */
   function avisos(retorno, abertas, pos, local, memo) {
-    var falas = [];
+    var falas = [], quais = [[], [], []];
     retorno.forEach(function (n) {
       var id = "r" + n.id, d = dist(pos.la, pos.lo, n.lat, n.lon);
+      n.d = d;
       if (d > REARMA) delete memo[id];
       if (n.feita && n.feita()) return;
       var nivel = d <= 200 ? 2 : d <= 1000 ? 1 : 0;
-      if (nivel <= (memo[id] || 0)) return;
-      memo[id] = nivel;
-      falas.push(nivel === 2
-        ? "Você chegou na NC de retorno. " + falaRod(n.rodovia) + ", " + falaKm(n.m) + ", sentido " + n.sentido + ". " + n.atividade + "."
-        : "NC de retorno a " + falaDist(d) + ". " + falaRod(n.rodovia) + ", " + falaKm(n.m) + ", sentido " + n.sentido + ". " + n.atividade + ".");
+      if (nivel > (memo[id] || 0)) quais[nivel].push(n);
+    });
+    [[2, 60], [1, 500]].forEach(function (cfg) {
+      var nivel = cfg[0];
+      quais[nivel].sort(function (a, b) { return a.d - b.d; }).forEach(function (n) {
+        if ((memo["r" + n.id] || 0) >= nivel) return;
+        // Junta as vizinhas, para não falar uma por uma em NCs coladas.
+        var g = retorno.filter(function (o) {
+          return o === n || (o.chave === n.chave && Math.abs(o.m - n.m) <= cfg[1] && (memo["r" + o.id] || 0) < nivel && !(o.feita && o.feita()));
+        }).sort(function (a, b) { return a.d - b.d; });
+        g.forEach(function (o) { memo["r" + o.id] = nivel; });
+        var ativ = g.every(function (o) { return o.atividade === n.atividade; });
+        var itens = g.slice(0, 4).map(function (o, i) {
+          return (i ? falaKm(o.m).replace("quilômetro ", "") : falaKm(o.m)) + (ativ ? "" : ", " + o.atividade);
+        }).join("; ") + (g.length > 4 ? "; e mais " + (g.length - 4) : "");
+        var fim = ", sentido " + n.sentido + ". " + (ativ ? n.atividade + "." : "");
+        if (nivel === 2) falas.push("Chegando " + (g.length > 1 ? "em " + g.length + " NCs" : "na NC") + " de retorno. " + falaRod(n.rodovia) + ", " + itens + fim);
+        else falas.push((g.length > 1 ? g.length + " NCs" : "NC") + " de retorno a " + falaDist(n.d) + ". " + falaRod(n.rodovia) + ", " + itens + fim);
+      });
     });
     if (local) {
       var novas = [];
@@ -248,12 +362,12 @@
   }
 
   var nucleo = { chaveRod: chaveRod, kmMetros: kmMetros, fmtKm: fmtKm, lerAbas: lerAbas, lerPlanilha: lerPlanilha,
-    montarRodovias: montarRodovias, localizar: localizar, distKm: distKm, avisos: avisos };
+    montarRodovias: montarRodovias, lerPagina: lerPagina, completar: completar, abrirMalha: abrirMalha, coordenada: coordenada, localizar: localizar, distKm: distKm, avisos: avisos };
   if (typeof module !== "undefined" && module.exports) { module.exports = nucleo; return; }
 
   // ---------- Parte de tela (WebView) ----------
   var app = raiz.AndroidApp;
-  var abertas = [], retorno = [], rods = [], memo = {}, pos = null, local = null, vozLigada = true, ultimoAviso = 0, el = {};
+  var abertas = [], retorno = [], rods = [], memo = {}, pos = null, local = null, vigia = null, vozLigada = true, ultimoAviso = 0, el = {};
   try { vozLigada = localStorage.getItem("trecheiro_voz") !== "0"; } catch (e) {}
 
   // O WebView do Android não tem speechSynthesis; o HTML do Gemini depende dele para falar.
@@ -291,7 +405,9 @@
         sentido: n.sentido || "", atividade: n.atividade || "", lat: parseFloat(n.lat), lon: parseFloat(n.lon),
         feita: function () { try { return !!(0, eval)("getSt")(i).status; } catch (e) { return false; } } };
     }).filter(function (n) { return n.m != null && isFinite(n.lat) && isFinite(n.lon); });
-    rods = montarRodovias(tr, retorno);
+    // A malha oficial cobre todo o estado; o traçado do HTML entra só para rodovia que ela não tem.
+    var tem = {}; rods.forEach(function (t) { tem[t.chave] = 1; });
+    rods = rods.concat(montarRodovias(tr, retorno).filter(function (t) { return !tem[t.chave]; }));
   }
 
   function carregarAbertas() {
@@ -309,13 +425,96 @@
     return abertas.filter(function (n) { return c[n.chave]; }).length;
   }
 
+  function carregarScript(nome) {
+    return new Promise(function (ok, erro) {
+      var s = document.createElement("script");
+      s.src = "file:///android_asset/" + nome;
+      s.onload = ok;
+      s.onerror = function () { erro(new Error("o leitor (" + nome + ") não carregou")); };
+      document.head.appendChild(s);
+    });
+  }
   function comXlsx(ok, erro) {
     if (raiz.XLSX && raiz.XLSX.read) return ok(raiz.XLSX);
-    var s = document.createElement("script");
-    s.src = "file:///android_asset/xlsx.full.min.js";
-    s.onload = function () { ok(raiz.XLSX); };
-    s.onerror = function () { erro(new Error("leitor de planilhas não carregou")); };
-    document.head.appendChild(s);
+    carregarScript("xlsx.full.min.js").then(function () { ok(raiz.XLSX); }).catch(erro);
+  }
+
+  // ---------- Importação do PDF ----------
+  function mult(a, b) {
+    return [a[0] * b[0] + a[2] * b[1], a[1] * b[0] + a[3] * b[1], a[0] * b[2] + a[2] * b[3], a[1] * b[2] + a[3] * b[3],
+      a[0] * b[4] + a[2] * b[5] + a[4], a[1] * b[4] + a[3] * b[5] + a[5]];
+  }
+  function fotosDaPagina(OPS, ops) {
+    var m = [1, 0, 0, 1, 0, 0], pilha = [], out = [];
+    ops.fnArray.forEach(function (f, i) {
+      var a = ops.argsArray[i];
+      if (f === OPS.save) pilha.push(m);
+      else if (f === OPS.restore) m = pilha.pop() || m;
+      else if (f === OPS.transform) m = mult(m, a);
+      else if (f === OPS.paintFormXObjectBegin) { pilha.push(m); if (a && a[0]) m = mult(m, a[0]); }
+      else if (f === OPS.paintFormXObjectEnd) m = pilha.pop() || m;
+      else if (f === OPS.paintImageXObject) out.push({ id: a[0], x: Math.min(m[4], m[4] + m[0]), y: Math.min(m[5], m[5] + m[3]), h: Math.abs(m[3]) });
+    });
+    return out;
+  }
+  function fotoJpeg(pag, id) {
+    return new Promise(function (ok) {
+      (/^g_/.test(id) ? pag.commonObjs : pag.objs).get(id, function (img) {
+        try {
+          var c = document.createElement("canvas"), w = img.width, h = img.height, x;
+          c.width = w; c.height = h; x = c.getContext("2d");
+          if (img.bitmap) x.drawImage(img.bitmap, 0, 0);
+          else {
+            var d = x.createImageData(w, h), src = img.data, n = src.length / (w * h);
+            for (var i = 0, j = 0; i < w * h; i++, j += n) {
+              d.data[i * 4] = src[j]; d.data[i * 4 + 1] = src[j + (n > 1 ? 1 : 0)]; d.data[i * 4 + 2] = src[j + (n > 1 ? 2 : 0)]; d.data[i * 4 + 3] = 255;
+            }
+            x.putImageData(d, 0, 0);
+          }
+          if (w > 1280) {
+            var r = document.createElement("canvas"); r.width = 1280; r.height = Math.round(h * 1280 / w);
+            r.getContext("2d").drawImage(c, 0, 0, r.width, r.height); c = r;
+          }
+          ok(c.toDataURL("image/jpeg", 0.85).split(",")[1]);
+        } catch (e) { ok(null); }
+      });
+    });
+  }
+  /** Lê o PDF inteiro. aoAndar(feitas, total). Devolve {ncs, fotos:{codigo: base64}}. */
+  async function lerPdf(b64, aoAndar) {
+    if (!raiz.pdfjsLib) { await carregarScript("pdf.min.js"); await carregarScript("pdf.worker.min.js"); }
+    var bin = atob(b64), u8 = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+    var doc = await raiz.pdfjsLib.getDocument({ data: u8, isEvalSupported: false }).promise, lidas = [], fotos = {}, letras = 0;
+    for (var p = 1; p <= doc.numPages; p++) {
+      aoAndar(p, doc.numPages);
+      var pag = await doc.getPage(p), tx = await pag.getTextContent(), ops = await pag.getOperatorList();
+      var its = tx.items.map(function (t) { letras += t.str.trim().length; return { t: t.str, x: t.transform[4], y: t.transform[5] }; });
+      var ncs = lerPagina(its, fotosDaPagina(raiz.pdfjsLib.OPS, ops));
+      for (var k = 0; k < ncs.length; k++) {
+        if (ncs[k].foto) {
+          var j = await fotoJpeg(pag, ncs[k].foto);
+          ncs[k].foto = j ? "nc_" + (ncs[k].codigo || p + "_" + k) + ".jpg" : null;
+          if (j) fotos[ncs[k].foto] = j;
+        }
+      }
+      lidas = lidas.concat(ncs);
+      pag.cleanup();
+    }
+    await doc.destroy();
+    if (!lidas.length) throw new Error(letras < 50 ? "este PDF é só imagem (escaneado), não tem texto para ler."
+      : "este PDF não está no formato do Relatório de Conservação de Rotina.");
+    return { ncs: completar(lidas, rods), fotos: fotos };
+  }
+  async function importarPdf(nome) {
+    var r = await lerPdf(app.lerPdf(), raiz.onPdfProgress), n1 = r.ncs[0];
+    var tit = [n1.concessionaria, n1.lote && "Lote " + n1.lote].filter(Boolean).join(" • ") || "Vistoria";
+    r.ncs.forEach(function (n) { n.photoFile = n.foto || ""; delete n.foto; });
+    var meta = { title: tit, fileName: nome, total: r.ncs.length, ncs: r.ncs };
+    app.novaVistoria();
+    Object.keys(r.fotos).forEach(function (k) { app.salvarFoto(k, r.fotos[k]); });
+    app.salvarMeta(JSON.stringify(meta));
+    return meta;
   }
 
   /** Chamado pelo Android depois que o usuário escolhe o arquivo. */
@@ -330,7 +529,8 @@
         memo = {}; carregarAbertas(); atualizar();
         alert(r.ncs.length + " NCs em aberto carregadas." +
           (r.ignoradas ? "\n" + r.ignoradas + " linhas sem rodovia ou km foram puladas." : "") +
-          (rods.length ? "\n" + cobertura() + " ficam nas rodovias desta vistoria." : "\nAgora abra o HTML da vistoria."));
+          "\nO app consegue avisar em " + cobertura() + " de " + abertas.length + (retorno.length ? " (as outras já são retorno de hoje)." : "."));
+        ligarGps();
       } catch (e) { falhou(e); }
     }, falhou);
   }
@@ -341,7 +541,7 @@
       .sort(function (a, b) { return distKm(a, local.m) - distKm(b, local.m); }) : [];
     el.info.textContent = !abertas.length ? "Sem planilha de NCs em aberto"
       : local ? local.nome + " km " + fmtKm(local.m) + " • " + perto.length + " em aberto aqui"
-      : pos ? "Fora das rodovias do HTML" : "Aguardando GPS • " + abertas.length + " em aberto";
+      : pos ? "Fora de rodovia" : "Aguardando GPS • " + abertas.length + " em aberto";
     el.voz.textContent = vozLigada ? "🔊" : "🔇";
     el.lista.textContent = "";
     perto.forEach(function (n) {
@@ -352,7 +552,7 @@
       el.lista.appendChild(d);
     });
     if (!perto.length) el.lista.textContent = abertas.length
-      ? "Nenhuma NC em aberto a menos de 500 m. " + cobertura() + " de " + abertas.length + " ficam nas rodovias desta vistoria."
+      ? "Nenhuma NC em aberto a menos de 500 m."
       : "Toque em Planilha para carregar o Excel.";
   }
 
@@ -388,15 +588,35 @@
     if (c.accuracy > 200) return;
     pos = { la: c.latitude, lo: c.longitude };
     local = localizar(rods, pos.la, pos.lo, c.accuracy, local);
+    if (raiz.aoGps) raiz.aoGps(p);
     avisos(retorno, abertas, pos, local, memo).forEach(falar);
     atualizar();
   }
 
-  raiz.Trecheiro = { importar: importar };
+  function ligarGps() {
+    if (vigia != null || !navigator.geolocation) return;
+    vigia = navigator.geolocation.watchPosition(aoLocalizar, function (e) { if (raiz.aoGps) raiz.aoGps(null, e); },
+      { enableHighAccuracy: true, maximumAge: 2000, timeout: 20000 });
+  }
+  /** Página própria do app: recebe as NCs lidas do PDF. */
+  function definirRetorno(ncs) {
+    memo = {};
+    retorno = ncs.map(function (n, i) {
+      return { id: n.codigo || i, codigo: n.codigo, rodovia: n.rodovia, chave: n.chave || chaveRod(n.rodovia), m: n.m != null ? n.m : kmMetros(n.km),
+        sentido: n.sentido, atividade: n.atividade, lat: n.lat, lon: n.lon, feita: function () { return !!raiz.getSt(i).status; } };
+    }).filter(function (n) { return n.m != null && n.lat != null; });
+    carregarAbertas(); atualizar();
+    if (retorno.length || abertas.length) ligarGps();
+  }
+
+  raiz.Trecheiro = { importar: importar, importarPdf: importarPdf, definirRetorno: definirRetorno, dist: dist,
+    trechos: function () { return rods; }, falar: function (t) { if (vozLigada && app) app.speak(t); } };
   function iniciar() {
-    if (!app || document.documentElement.hasAttribute("data-trecheiro-inicio")) return;
-    lerHtml(); carregarAbertas(); montarBarra(); atualizar();
-    if (navigator.geolocation) navigator.geolocation.watchPosition(aoLocalizar, function () {}, { enableHighAccuracy: true, maximumAge: 2000, timeout: 20000 });
+    if (!app) return;
+    try { rods = abrirMalha(JSON.parse(app.lerMalha())); } catch (e) { rods = []; }
+    montarBarra();
+    if (raiz.paginaTrecheiro) return raiz.paginaTrecheiro();
+    lerHtml(); carregarAbertas(); atualizar(); ligarGps();
   }
   if (document.readyState === "complete") iniciar(); else raiz.addEventListener("load", iniciar);
 })(typeof window !== "undefined" ? window : globalThis);

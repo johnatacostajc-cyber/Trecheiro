@@ -31,6 +31,8 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     @Volatile private var ttsReady = false
     @Volatile private var ttsFalhou = false
     @Volatile private var ttsSemPortugues = false
+    @Volatile private var pdfNome = ""
+    private var noHtmlExterno = false
     private val falasPendentes = java.util.concurrent.ConcurrentLinkedQueue<String>()
     private val ioExecutor = Executors.newSingleThreadExecutor()
 
@@ -71,13 +73,6 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     private val excelPickerLauncher =
         registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
             if (uri != null) processExcelUri(uri)
-        }
-
-    private val kmzPickerLauncher =
-        registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
-            if (uri != null) {
-                processKmzUri(uri)
-            }
         }
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -130,6 +125,13 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                 }
             }
         }
+
+        // No HTML do Gemini, voltar leva à tela inicial do app.
+        onBackPressedDispatcher.addCallback(this, object : androidx.activity.OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                if (noHtmlExterno) abrirInicio() else moveTaskToBack(true)
+            }
+        })
 
         setContentView(webView)
         webView.loadUrl("file:///android_asset/index.html")
@@ -192,62 +194,28 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         return name
     }
 
+    /** Copia o PDF e abre a página do app, que o lê com o pdf.js (trecheiro.js). */
     private fun processPdfUri(uri: Uri) {
-        val docName = getFileName(uri)
-        runOnUiThread {
-            webView.evaluateJavascript("window.onPdfStart(${JSONObject.quote(docName)});", null)
-        }
-
         ioExecutor.execute {
             try {
-                val tempPdf = File(cacheDir, "input_ncs.pdf")
+                val nome = getFileName(uri)
                 contentResolver.openInputStream(uri)?.use { input ->
-                    tempPdf.outputStream().use { out -> input.copyTo(out) }
-                } ?: throw IllegalStateException("Não foi possível abrir o PDF.")
-
-                val meta = NcPdfParser.parsePdf(
-                    context = this,
-                    pdfFile = tempPdf,
-                    outDir = pastaDados(),
-                    docTitle = docName,
-                    onProgress = { done, total ->
-                        runOnUiThread {
-                            webView.evaluateJavascript("window.onPdfProgress($done, $total);", null)
-                        }
-                    }
-                )
-
-                runOnUiThread {
-                    webView.evaluateJavascript("window.onPdfDone(${JSONObject.quote(meta.toString())});", null)
-                }
+                    arquivoPdf().outputStream().use { input.copyTo(it) }
+                } ?: throw IllegalStateException("não foi possível abrir o arquivo")
+                pdfNome = nome
+                runOnUiThread { abrirInicio() }
             } catch (e: Exception) {
-                val msg = JSONObject.quote(e.message ?: "Erro ao processar o PDF.")
-                runOnUiThread {
-                    webView.evaluateJavascript("window.onPdfError($msg);", null)
-                }
+                val msg = JSONObject.quote("Erro ao abrir o PDF: " + (e.message ?: ""))
+                runOnUiThread { webView.evaluateJavascript("alert($msg)", null) }
             }
         }
     }
 
-    private fun processKmzUri(uri: Uri) {
-        val name = getFileName(uri)
-        val isKmz = name.lowercase().endsWith(".kmz")
-        ioExecutor.execute {
-            try {
-                val json = contentResolver.openInputStream(uri)?.use { input ->
-                    KmzParser.parseToJson(input, isKmz)
-                } ?: throw IllegalStateException("Não foi possível ler o arquivo KMZ/KML.")
+    private fun arquivoPdf() = File(cacheDir, "input_ncs.pdf")
 
-                File(pastaDados(), "kmz.json").writeText(json.toString())
-                runOnUiThread {
-                    webView.evaluateJavascript("window.onKmzLoaded(${JSONObject.quote(json.toString())});", null)
-                }
-            } catch (e: Exception) {
-                runOnUiThread {
-                    webView.evaluateJavascript("window.onPdfError(${JSONObject.quote(e.message ?: "Erro ao ler KMZ.")});", null)
-                }
-            }
-        }
+    private fun abrirInicio() {
+        noHtmlExterno = false
+        webView.loadUrl("file:///android_asset/index.html")
     }
 
     /** Copia a planilha escolhida; quem lê (xls, xlsx, csv...) é o trecheiro.js. */
@@ -275,6 +243,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         val script = "<script src=\"file:///android_asset/trecheiro.js\"></script>"
         val fimBody = html.lastIndexOf("</body>", ignoreCase = true)
         val finalHtml = if (fimBody >= 0) html.substring(0, fimBody) + script + html.substring(fimBody) else html + script
+        noHtmlExterno = true
         webView.loadDataWithBaseURL("file:///android_asset/", finalHtml, "text/html", "UTF-8", null)
     }
 
@@ -297,22 +266,48 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         }
 
         @JavascriptInterface
-        fun openKmzPicker() {
-            runOnUiThread {
-                kmzPickerLauncher.launch(arrayOf("*/*"))
-            }
-        }
-
-        @JavascriptInterface
         fun getSavedMeta(): String {
             val f = File(pastaDados(), "meta.json")
             return if (f.exists()) f.readText() else ""
         }
 
+        /** Nome do PDF recém-escolhido, uma única vez. */
         @JavascriptInterface
-        fun getSavedKmz(): String {
-            val f = File(pastaDados(), "kmz.json")
-            return if (f.exists()) f.readText() else ""
+        fun pdfPendente(): String {
+            val n = pdfNome
+            pdfNome = ""
+            return n
+        }
+
+        @JavascriptInterface
+        fun lerPdf(): String = Base64.encodeToString(arquivoPdf().readBytes(), Base64.NO_WRAP)
+
+        @JavascriptInterface
+        fun lerMalha(): String = assets.open("malha_sp.json").bufferedReader().use { it.readText() }
+
+        /** Só é chamado depois que o PDF novo foi lido por inteiro. */
+        @JavascriptInterface
+        fun novaVistoria() {
+            pastaDados().listFiles()?.forEach { if (it.name.startsWith("nc_") || it.name == "meta.json") it.delete() }
+        }
+
+        @JavascriptInterface
+        fun salvarFoto(nome: String, b64: String) {
+            if (nome.matches(Regex("nc_[A-Za-z0-9_]+\\.jpg"))) File(pastaDados(), nome).writeBytes(Base64.decode(b64, Base64.DEFAULT))
+        }
+
+        @JavascriptInterface
+        fun salvarMeta(json: String) = File(pastaDados(), "meta.json").writeText(json)
+
+        @JavascriptInterface
+        fun navegar(lat: Double, lon: Double) {
+            runOnUiThread {
+                try {
+                    startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("geo:$lat,$lon?q=$lat,$lon(NC)")))
+                } catch (_: android.content.ActivityNotFoundException) {
+                    webView.evaluateJavascript("alert('Nenhum app de mapas instalado.')", null)
+                }
+            }
         }
 
         @JavascriptInterface
