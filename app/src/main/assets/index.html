@@ -708,6 +708,7 @@
     <button class="menu-btn" onclick="closeMenu(); pickHtml();">🌐 Abrir HTML da vistoria (Gemini)</button>
     <button class="menu-btn" onclick="closeMenu(); gerarKmz();">⬇️ Gerar KMZ das NCs deste PDF</button>
     <button class="menu-btn" onclick="closeMenu(); shareReport();">📤 Compartilhar relatório (WhatsApp)</button>
+    <button class="menu-btn" onclick="closeMenu(); encerrarDia();">🏁 Encerrar o dia (envia o relatório e zera)</button>
     <button class="menu-btn" style="color:#fca5a5;" onclick="closeMenu(); clearStatuses();">🗑️ Limpar marcações deste PDF</button>
     <button class="btn-primary" style="margin-top:6px;" onclick="closeMenu()">Fechar</button>
   </div>
@@ -1222,6 +1223,16 @@
       lines.push("#" + (i + 1) + " " + nc.rodovia + " km " + nc.km + " (" + nc.sentido + ") Cód " + (nc.codigo || "-") + " -> " + statusLabel(s.status) + (s.note ? " | Obs: " + s.note : ""));
     });
     if (hasAndroid) window.AndroidApp.shareText("Relatório Vistoria", lines.join("\n"));
+  }
+  function encerrarDia() {
+    if (!meta.ncs.length) { alert("Não há vistoria aberta."); return; }
+    const falta = meta.ncs.filter((_, i) => !getSt(i).status).length;
+    if (!confirm((falta ? "Ainda há " + falta + " NC(s) sem marcação.\n" : "") + "Encerrar o dia? O relatório será compartilhado e o app volta para a tela inicial. A planilha continua salva.")) return;
+    shareReport();
+    window.AndroidApp.novaVistoria();
+    Object.keys(photoCache).forEach(k => delete photoCache[k]);
+    abrirVistoria({ title: "Trecheiro", fileName: "", total: 0, ncs: [] });
+    switchTab("direcao");
   }
   function clearStatuses() {
     if (confirm("Limpar todas as marcações deste PDF?")) {

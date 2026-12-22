@@ -165,10 +165,9 @@
   }
   /** Completa as NCs lidas: km, posição pela malha, lista do que faltou; e ordena por rodovia e km. */
   function completar(lidas, malha) {
-    var ordem = {}, vistos = {};
+    var vistos = {};
     var ncs = lidas.filter(function (n) { var k = n.codigo || Math.random(); if (vistos[k]) return false; vistos[k] = 1; return true; }).map(function (n) {
       var a = kmMetros(n.kmIni), b = kmMetros(n.kmFim), ch = chaveRod(n.rodovia), p = a != null && ch ? coordenada(malha, ch, a) : null;
-      if (ordem[ch] == null) ordem[ch] = Object.keys(ordem).length;
       var falta = [];
       if (!/^\d{4,}$/.test(n.codigo || "")) falta.push("código");
       if (!ch) falta.push("rodovia");
@@ -183,12 +182,7 @@
         obs: n.obs || "", constDate: n.constDate || "", limDate: n.limDate || "", concessionaria: n.concessionaria || "", lote: n.lote || "",
         foto: n.foto, lat: p ? p.la : null, lon: p ? p.lo : null, falta: falta };
     });
-    ncs.sort(function (x, y) { return ordem[x.chave] - ordem[y.chave] || (x.m || 0) - (y.m || 0); });
-    ncs.forEach(function (n) {
-      var g = ncs.filter(function (o) { return o.chave === n.chave && o.m != null; });
-      n.segmento = n.rodovia + (g.length ? " (km " + g[0].km + (g.length > 1 ? " → " + g[g.length - 1].km : "") + ")" : "");
-    });
-    return ncs;
+    return ordenarRota(ncs, malha);
   }
 
   // ---------- Malha oficial (DER-SP com km ajustado pelos marcos da ARTESP) ----------
@@ -218,6 +212,156 @@
       }
     }
     return perto && perto.d <= 300 ? perto : null;
+  }
+
+  // ---------- Ordem da viagem ----------
+  var SAIDA = { chave: "SP330", m: 318000 }; // Ribeirão Preto
+  var RUMOS = { norte: [0, 1], sul: [0, -1], leste: [1, 0], oeste: [-1, 0] };
+  /** 1 se o sentido (Norte, Sul...) é o de km crescente na rodovia, -1 se decrescente, 0 se não dá para saber. */
+  function sentidoKm(malha, chave, sentido) {
+    var r = RUMOS[norm(sentido)], a = null, b = null;
+    if (!r) return 0;
+    malha.forEach(function (t) {
+      if (t.chave !== chave) return;
+      t.pts.forEach(function (p) { if (!a || p.m < a.m) a = p; if (!b || p.m > b.m) b = p; });
+    });
+    if (!a) return 0;
+    var x = (b.lo - a.lo) * Math.cos(a.la * Math.PI / 180), y = b.la - a.la, v = (x * r[0] + y * r[1]) / Math.hypot(x, y);
+    return Math.abs(v) < 0.1 ? 0 : v > 0 ? 1 : -1;
+  }
+  /** Menor caminho pelas rodovias a partir da saída. Devolve os nós {chave, m, d (metros), ant (nó anterior)}. */
+  function caminhos(malha, origem, area) {
+    var nos = [], grade = {}, viz = [];
+    function no(t, k, la, lo, m) { nos.push({ t: k, chave: t.chave, la: la, lo: lo, m: m, d: Infinity, ant: null }); viz.push([]); return nos.length - 1; }
+    function liga(a, b, d) { viz[a].push([b, d]); viz[b].push([a, d]); }
+    malha.forEach(function (t, k) {
+      if (!t.cx || t.cx[1] < area[0] || t.cx[0] > area[1] || t.cx[3] < area[2] || t.cx[2] > area[3]) return;
+      var u = -1;
+      t.pts.forEach(function (p, i) {
+        var q = t.pts[i - 1], L = q ? dist(q.la, q.lo, p.la, p.lo) : 0, n = Math.max(1, Math.ceil(L / 100));
+        for (var j = q ? 1 : n; j <= n; j++) {
+          var f = j / n, v = q ? no(t, k, q.la + (p.la - q.la) * f, q.lo + (p.lo - q.lo) * f, q.m + (p.m - q.m) * f) : no(t, k, p.la, p.lo, p.m);
+          if (u >= 0) liga(u, v, L / n);
+          u = v;
+        }
+      });
+    });
+    var C = 0.0015;
+    nos.forEach(function (n, i) { var g = Math.floor(n.la / C) + "," + Math.floor(n.lo / C); (grade[g] = grade[g] || []).push(i); });
+    nos.forEach(function (n, i) {
+      var a = Math.floor(n.la / C), b = Math.floor(n.lo / C);
+      for (var x = a - 1; x <= a + 1; x++) for (var y = b - 1; y <= b + 1; y++) (grade[x + "," + y] || []).forEach(function (j) {
+        if (j <= i || nos[j].t === n.t) return;
+        var d = dist(n.la, n.lo, nos[j].la, nos[j].lo);
+        if (d < 150) liga(i, j, d + (nos[j].chave === n.chave ? 0 : 300)); // trocar de rodovia custa um pouco
+      });
+    });
+    var ini = -1, md = Infinity;
+    nos.forEach(function (n, i) { var d = dist(n.la, n.lo, origem.la, origem.lo); if (n.chave === SAIDA.chave && d < md) { md = d; ini = i; } });
+    if (ini < 0) return [];
+    var h = [[0, ini]]; nos[ini].d = 0;
+    function sobe(x) { h.push(x); var i = h.length - 1; while (i && h[(i - 1) >> 1][0] > h[i][0]) { var p = (i - 1) >> 1, z = h[p]; h[p] = h[i]; h[i] = z; i = p; } }
+    function tira() {
+      var t = h[0], u = h.pop(); if (!h.length) return t; h[0] = u;
+      for (var i = 0; ;) { var c = 2 * i + 1; if (c >= h.length) break; if (c + 1 < h.length && h[c + 1][0] < h[c][0]) c++; if (h[c][0] >= h[i][0]) break; var z = h[c]; h[c] = h[i]; h[i] = z; i = c; }
+      return t;
+    }
+    while (h.length) {
+      var t = tira(), n = nos[t[1]];
+      if (t[0] > n.d) continue;
+      viz[t[1]].forEach(function (v) { var d = n.d + v[1]; if (d < nos[v[0]].d) { nos[v[0]].d = d; nos[v[0]].ant = n; sobe([d, v[0]]); } });
+    }
+    return nos;
+  }
+  /**
+   * Ordem de quem sai de Ribeirão: em cada rodovia, na ida as NCs da pista de quem se afasta, entrando
+   * nos acessos e nas outras rodovias no km do entroncamento; na volta, as da pista contrária.
+   */
+  function ordenarRota(ncs, malha) {
+    var com = ncs.filter(function (n) { return n.lat != null; }), sem = ncs.filter(function (n) { return n.lat == null; });
+    var o = coordenada(malha, SAIDA.chave, SAIDA.m), saida = [], perna = 0;
+    function por(n, volta) { n.volta = volta; n.perna = perna; saida.push(n); }
+    if (com.length && o) {
+      var la = com.map(function (n) { return n.lat; }).concat(o.la), lo = com.map(function (n) { return n.lon; }).concat(o.lo), g = 0.25;
+      var nos = caminhos(malha, o, [Math.min.apply(null, la) - g, Math.max.apply(null, la) + g, Math.min.apply(null, lo) - g, Math.max.apply(null, lo) + g]);
+      // Trechos da mesma rodovia sem continuidade (a SP 328, por exemplo) contam como rodovias separadas.
+      var comp = {};
+      malha.forEach(function (t, k) { (comp[t.chave] = comp[t.chave] || []).push({ k: k, a: Math.min(t.pts[0].m, t.pts[t.pts.length - 1].m), b: Math.max(t.pts[0].m, t.pts[t.pts.length - 1].m) }); });
+      var parte = {};
+      Object.keys(comp).forEach(function (ch) {
+        var n = 0, fim = null;
+        comp[ch].sort(function (x, y) { return x.a - y.a; }).forEach(function (t) {
+          if (fim != null && t.a - fim > 3000) n++;
+          fim = Math.max(fim == null ? t.b : fim, t.b); parte[t.k] = ch + "#" + n;
+        });
+      });
+      var achar = function (ch, m) { // nó da rodovia mais perto daquele km
+        var r = null, md = 1000;
+        nos.forEach(function (n) { if (n.chave === ch && n.d < Infinity) { var d = Math.abs(n.m - m); if (d < md) { md = d; r = n; } } });
+        return r;
+      };
+      // Rodovias percorridas da saída até o nó, sem as passagens curtas de dispositivo.
+      var rota = function (no) {
+        var t = [], n = no;
+        while (n) {
+          var k = parte[n.t], u = t[t.length - 1];
+          if (u && u.k === k) { u.entra = n.m; u.d0 = n.d; } else t.push({ k: k, sai: n.m, entra: n.m, d1: n.d, d0: n.d });
+          n = n.ant;
+        }
+        t.reverse();
+        return t.filter(function (x, i) { return !i || i === t.length - 1 || x.d1 - x.d0 > 800; })
+          .reduce(function (l, x) { var u = l[l.length - 1]; if (u && u.k === x.k) u.sai = x.sai; else l.push(x); return l; }, []);
+      };
+      var eixos = {}, raizes = [];
+      var novo = function (k, entra, pai, paiKm) {
+        if (eixos[k]) return eixos[k];
+        var e = eixos[k] = { chave: k.split("#")[0], ncs: [], filhos: [], entra: entra, paiKm: paiKm };
+        if (pai) pai.filhos.push(e); else raizes.push(e);
+        return e;
+      };
+      var ate = function (no) {
+        var pai = null, kmPai = null;
+        rota(no).forEach(function (x) { var e = novo(x.k, pai ? x.entra : SAIDA.m, pai, kmPai); pai = e; kmPai = x.sai; });
+        return pai;
+      };
+      com.map(function (n) {
+        var ac = n.chave.match(/^SPA(\d+)\/(\d+)$/); // SPA 327/330: sai da SP 330 no km 327 e tem km 0 ali
+        var ent = ac && achar("SP" + ac[2], ac[1] * 1000), no = ent || achar(n.chave, n.m);
+        return { n: n, acesso: !!ent, ac: ac, no: no, d: no ? no.d : Infinity };
+      }).sort(function (a, b) { return a.d - b.d; }).forEach(function (x) {
+        if (!x.no) { sem.push(x.n); return; }
+        var e = ate(x.no);
+        if (x.acesso) e = novo(x.n.chave + "#acesso", 0, e, x.ac[1] * 1000);
+        e.ncs.push(x.n);
+      });
+      var andar = function (e) {
+        // Dois lados a partir da entrada; o mais curto primeiro.
+        var lados = [1, -1].map(function (s) {
+          var it = e.ncs.map(function (n) { return { m: n.m, n: n, v: sentidoKm(malha, e.chave, n.sentido) === -s }; })
+            .concat(e.filhos.map(function (f) { return { m: f.paiKm, f: f }; }))
+            .filter(function (x) { return s > 0 ? x.m >= e.entra : x.m < e.entra; });
+          return { s: s, it: it, longe: Math.max.apply(null, it.map(function (x) { return Math.abs(x.m - e.entra); }).concat(0)) };
+        }).filter(function (l) { return l.it.length; }).sort(function (a, b) { return a.longe - b.longe; });
+        lados.forEach(function (l) {
+          var ida = l.it.filter(function (x) { return !x.v; }).sort(function (a, b) { return (a.m - b.m) * l.s; });
+          var volta = l.it.filter(function (x) { return x.v; }).sort(function (a, b) { return (b.m - a.m) * l.s; });
+          perna++;
+          ida.forEach(function (x) { if (x.f) { perna++; andar(x.f); perna++; } else por(x.n, false); });
+          perna++;
+          volta.forEach(function (x) { por(x.n, true); });
+          perna++;
+        });
+      };
+      raizes.forEach(andar);
+    } else sem = ncs;
+    perna++;
+    sem.forEach(function (n) { por(n, false); });
+    saida.forEach(function (n) {
+      var p = saida.filter(function (q) { return q.perna === n.perna && q.m != null; });
+      n.segmento = n.lat == null ? "Sem posição no mapa" : n.rodovia + " " + p.map(function (q) { return q.sentido; }).filter(function (x, i, l) { return x && l.indexOf(x) === i; }).join("/") +
+        " (km " + p[0].km + (p.length > 1 ? " → " + p[p.length - 1].km : "") + ")";
+    });
+    return saida;
   }
 
   // ---------- Km ao longo do traçado do HTML ----------
@@ -362,7 +506,7 @@
   }
 
   var nucleo = { chaveRod: chaveRod, kmMetros: kmMetros, fmtKm: fmtKm, lerAbas: lerAbas, lerPlanilha: lerPlanilha,
-    montarRodovias: montarRodovias, lerPagina: lerPagina, completar: completar, abrirMalha: abrirMalha, coordenada: coordenada, localizar: localizar, distKm: distKm, avisos: avisos };
+    montarRodovias: montarRodovias, lerPagina: lerPagina, completar: completar, ordenarRota: ordenarRota, sentidoKm: sentidoKm, caminhos: caminhos, abrirMalha: abrirMalha, coordenada: coordenada, localizar: localizar, distKm: distKm, avisos: avisos };
   if (typeof module !== "undefined" && module.exports) { module.exports = nucleo; return; }
 
   // ---------- Parte de tela (WebView) ----------
