@@ -34,6 +34,13 @@
     return "quilômetro " + k + (r ? " mais " + r : "");
   }
   function falaRod(r) { return String(r).trim().replace(/\s+/g, " ").replace("/", " barra "); }
+  /** A voz do Android lê "SP 330" como "São Paulo 330"; aqui a sigla vira letras faladas. */
+  function pronuncia(t) {
+    var L = { A: " á", I: " í", D: " dê", M: " eme", V: " vê" };
+    return String(t).replace(/\bSP([AIDMV]?)[\s\-_]*(\d{1,4})(?:\s*(?:\/|barra)\s*(\d{1,4}))?/gi, function (_, l, a, b) {
+      return "ésse pê" + (L[l.toUpperCase()] || "") + " " + (+a) + (b ? " barra " + (+b) : "");
+    });
+  }
   function falaDist(d) {
     if (d >= 950) return "1 quilômetro";
     return Math.max(50, Math.round(d / 50) * 50) + " metros";
@@ -505,7 +512,7 @@
     return falas;
   }
 
-  var nucleo = { chaveRod: chaveRod, kmMetros: kmMetros, fmtKm: fmtKm, lerAbas: lerAbas, lerPlanilha: lerPlanilha,
+  var nucleo = { pronuncia: pronuncia, chaveRod: chaveRod, kmMetros: kmMetros, fmtKm: fmtKm, lerAbas: lerAbas, lerPlanilha: lerPlanilha,
     montarRodovias: montarRodovias, lerPagina: lerPagina, completar: completar, ordenarRota: ordenarRota, sentidoKm: sentidoKm, caminhos: caminhos, abrirMalha: abrirMalha, coordenada: coordenada, localizar: localizar, distKm: distKm, avisos: avisos };
   if (typeof module !== "undefined" && module.exports) { module.exports = nucleo; return; }
 
@@ -525,12 +532,12 @@
         var t = String((u && u.text) || "");
         // O aviso de proximidade do HTML sairia repetido com o do Trecheiro.
         if (vozLigada && retorno.length && /^aten[cç][aã]o:?\s*NC\b/i.test(t)) return;
-        if (Date.now() - ultimoAviso < 12000) app.falar(t); else app.speak(t);
+        if (Date.now() - ultimoAviso < 12000) app.falar(pronuncia(t)); else app.speak(pronuncia(t));
       }
     };
   }
 
-  function falar(t) { if (vozLigada && app) { ultimoAviso = Date.now(); app.falar(t); } }
+  function falar(t) { if (vozLigada && app) { ultimoAviso = Date.now(); app.falar(pronuncia(t)); } }
 
   /** Lê NCs e traçados das variáveis do HTML, qualquer que seja o nome delas. */
   function lerHtml() {
@@ -754,7 +761,7 @@
   }
 
   raiz.Trecheiro = { importar: importar, importarPdf: importarPdf, definirRetorno: definirRetorno, dist: dist,
-    trechos: function () { return rods; }, falar: function (t) { if (vozLigada && app) app.speak(t); } };
+    trechos: function () { return rods; }, falar: function (t) { if (vozLigada && app) app.speak(pronuncia(t)); } };
   function iniciar() {
     if (!app) return;
     try { rods = abrirMalha(JSON.parse(app.lerMalha())); } catch (e) { rods = []; }
